@@ -32,6 +32,7 @@ public class JwtConfig {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("JWT_SECRET n'est pas défini");
         }
+
         byte[] octets = secret.trim().getBytes(StandardCharsets.UTF_8);
         if (octets.length < TAILLE_MIN_SECRET_OCTETS) {
             throw new IllegalStateException("JWT_SECRET doit contenir au moins " + TAILLE_MIN_SECRET_OCTETS
