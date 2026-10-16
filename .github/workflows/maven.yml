@@ -1,23 +1,22 @@
-# This workflow will build a Java project with Maven, and cache/restore any dependencies to improve the workflow execution time
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-java-with-maven
 
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
+# Build and test the Java project with Maven
 
 name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+
     env:
       DB_HOST: ${{ secrets.DB_HOST }}
       DB_PORT: ${{ secrets.DB_PORT }}
@@ -32,12 +31,59 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          java-version: "21"
+          distribution: temurin
           cache: maven
 
       - name: Make Maven wrapper executable
         run: chmod +x mvnw
+
+      # Diagnose PostgreSQL connectivity before running tests
+      - name: Debug PostgreSQL connectivity
+        env:
+          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+        run: |
+          echo "Checking database configuration..."
+          echo "DB_HOST=${DB_HOST}"
+          echo "DB_PORT=${DB_PORT}"
+          echo "DB_NAME=${DB_NAME}"
+          echo "DB_USER=${DB_USER}"
+
+          if [ -z "$DB_HOST" ] || [ -z "$DB_PORT" ] || \
+             [ -z "$DB_NAME" ] || [ -z "$DB_USER" ]; then
+            echo "::error::One or more database configuration secrets are missing."
+            exit 1
+          fi
+
+          echo "Installing PostgreSQL client and network tools..."
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client netcat-openbsd
+
+          echo "Checking TCP connectivity..."
+          if nc -z -w 5 "$DB_HOST" "$DB_PORT"; then
+            echo "TCP connection: OK"
+          else
+            echo "::error::Cannot reach the PostgreSQL host or port."
+            exit 1
+          fi
+
+          echo "Checking PostgreSQL readiness..."
+          if pg_isready -h "$DB_HOST" -p "$DB_PORT" -t 5; then
+            echo "PostgreSQL readiness: OK"
+          else
+            echo "::warning::PostgreSQL readiness check failed."
+          fi
+
+          echo "Testing PostgreSQL authentication with SSL..."
+          if psql \
+            "host=$DB_HOST port=$DB_PORT dbname=$DB_NAME user=$DB_USER sslmode=require connect_timeout=10" \
+            -w -v ON_ERROR_STOP=1 \
+            -c 'SELECT 1;'; then
+            echo "PostgreSQL connection and query: OK"
+          else
+            echo "::error::PostgreSQL login failed. Check credentials, database name, SSL and access rules."
+            exit 1
+          fi
 
       - name: Build and run tests
         run: ./mvnw -B clean verify
@@ -47,6 +93,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: target/surefire-reports/
-
-
+          path: |
+            **/target/surefire-reports/**
+            **/target/failsafe-reports/**
+          if-no-files-found: warn
+          retention-days: 7
