@@ -1,6 +1,4 @@
 
-# Build and test the Java project with Maven
-
 name: Java CI with Maven
 
 on:
@@ -8,6 +6,8 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  schedule:
+    - cron: "*/10 * * * *"
 
 permissions:
   contents: read
@@ -15,6 +15,7 @@ permissions:
 jobs:
   build-and-test:
     name: Build and Test
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
 
     env:
@@ -38,52 +39,34 @@ jobs:
       - name: Make Maven wrapper executable
         run: chmod +x mvnw
 
-      # Diagnose PostgreSQL connectivity before running tests
       - name: Debug PostgreSQL connectivity
         env:
           PGPASSWORD: ${{ secrets.DB_PASSWORD }}
         run: |
-          echo "Checking database configuration..."
-          echo "DB_HOST=${DB_HOST}"
-          echo "DB_PORT=${DB_PORT}"
-          echo "DB_NAME=${DB_NAME}"
-          echo "DB_USER=${DB_USER}"
-
           if [ -z "$DB_HOST" ] || [ -z "$DB_PORT" ] || \
              [ -z "$DB_NAME" ] || [ -z "$DB_USER" ]; then
-            echo "::error::One or more database configuration secrets are missing."
+            echo "::error::Database secrets are missing."
             exit 1
           fi
 
-          echo "Installing PostgreSQL client and network tools..."
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client netcat-openbsd
 
-          echo "Checking TCP connectivity..."
-          if nc -z -w 5 "$DB_HOST" "$DB_PORT"; then
-            echo "TCP connection: OK"
-          else
-            echo "::error::Cannot reach the PostgreSQL host or port."
+          echo "Checking PostgreSQL network connectivity..."
+          if ! nc -z -w 5 "$DB_HOST" "$DB_PORT"; then
+            echo "::error::PostgreSQL host or port is unreachable."
             exit 1
           fi
 
-          echo "Checking PostgreSQL readiness..."
-          if pg_isready -h "$DB_HOST" -p "$DB_PORT" -t 5; then
-            echo "PostgreSQL readiness: OK"
-          else
-            echo "::warning::PostgreSQL readiness check failed."
-          fi
-
-          echo "Testing PostgreSQL authentication with SSL..."
-          if psql \
+          echo "Checking PostgreSQL authentication..."
+          if ! psql \
             "host=$DB_HOST port=$DB_PORT dbname=$DB_NAME user=$DB_USER sslmode=require connect_timeout=10" \
-            -w -v ON_ERROR_STOP=1 \
-            -c 'SELECT 1;'; then
-            echo "PostgreSQL connection and query: OK"
-          else
-            echo "::error::PostgreSQL login failed. Check credentials, database name, SSL and access rules."
+            -w -v ON_ERROR_STOP=1 -c 'SELECT 1;'; then
+            echo "::error::PostgreSQL connection failed."
             exit 1
           fi
+
+          echo "PostgreSQL connectivity: OK"
 
       - name: Build and run tests
         run: ./mvnw -B clean verify
@@ -98,3 +81,54 @@ jobs:
             **/target/failsafe-reports/**
           if-no-files-found: warn
           retention-days: 7
+
+  deploy-to-render:
+    name: Deploy to Render
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Trigger Render deployment
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::RENDER_DEPLOY_HOOK_URL secret is missing."
+            exit 1
+          fi
+
+          curl --silent --show-error --fail \
+            --max-time 30 \
+            --request POST \
+            "$RENDER_DEPLOY_HOOK_URL"
+
+          echo "Render deployment triggered."
+
+  keep-render-awake:
+    name: Keep Render Awake
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+
+    steps:
+      - name: Ping Render application
+        env:
+          RENDER_APP_URL: ${{ secrets.RENDER_APP_URL }}
+        run: |
+          if [ -z "$RENDER_APP_URL" ]; then
+            echo "::error::RENDER_APP_URL secret is missing."
+            exit 1
+          fi
+
+          echo "Sending keep-alive request to Render..."
+
+          curl --silent --show-error --fail \
+            --retry 2 \
+            --retry-delay 5 \
+            --connect-timeout 15 \
+            --max-time 90 \
+            --output /dev/null \
+            --write-out "HTTP status: %{http_code}\n" \
+            "$RENDER_APP_URL"
+
+          echo "Keep-alive request completed."
