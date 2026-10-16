@@ -1,0 +1,53 @@
+package com.example.presencencl_backend.enumerate;
+
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Codes d'erreur stables renvoyes au front (champ "code" de ApiResponse).
+ */
+@Getter
+public enum CodeErreur {
+
+    // --- Generiques
+    REQUETE_INVALIDE(HttpStatus.BAD_REQUEST, "Requête invalide"),
+    VALIDATION(HttpStatus.BAD_REQUEST, "Certains champs sont invalides"),
+    NON_AUTHENTIFIE(HttpStatus.UNAUTHORIZED, "Authentification requise"),
+    JETON_INVALIDE(HttpStatus.UNAUTHORIZED, "Jeton d'accès invalide ou expiré"),
+    ACCES_REFUSE(HttpStatus.FORBIDDEN, "Accès refusé"),
+    RESSOURCE_INTROUVABLE(HttpStatus.NOT_FOUND, "Ressource introuvable"),
+    CONFLIT_DONNEES(HttpStatus.CONFLICT, "Conflit avec des données existantes"),
+    ERREUR_INTERNE(HttpStatus.INTERNAL_SERVER_ERROR, "Une erreur interne est survenue"),
+
+    // --- Authentification
+    IDENTIFIANTS_INVALIDES(HttpStatus.UNAUTHORIZED,
+            "Identifiants invalides. Après plusieurs échecs, le compte est verrouillé temporairement"),
+    COMPTE_DESACTIVE(HttpStatus.FORBIDDEN, "Ce compte est désactivé. Contactez l'administrateur"),
+    MOT_DE_PASSE_A_CHANGER(HttpStatus.FORBIDDEN, "Vous devez changer votre mot de passe avant de continuer"),
+    SESSION_INVALIDE(HttpStatus.UNAUTHORIZED, "Session invalide, veuillez vous reconnecter"),
+    SESSION_EXPIREE(HttpStatus.UNAUTHORIZED, "Session expirée, veuillez vous reconnecter"),
+
+    // --- Appareil (telephone de l'employe)
+    APPAREIL_REQUIS(HttpStatus.BAD_REQUEST, "L'identifiant de l'appareil est obligatoire pour un employé"),
+    APPAREIL_NON_RECONNU(HttpStatus.FORBIDDEN,
+            "Cet appareil n'est pas celui associé à votre compte. Contactez l'administrateur"),
+    APPAREIL_DEJA_ASSOCIE(HttpStatus.CONFLICT, "Cet appareil est déjà associé à un autre compte"),
+
+    // --- Mot de passe
+    MOT_DE_PASSE_ACTUEL_INCORRECT(HttpStatus.BAD_REQUEST, "Le mot de passe actuel est incorrect"),
+    MOT_DE_PASSE_IDENTIQUE(HttpStatus.BAD_REQUEST, "Le nouveau mot de passe doit être différent de l'ancien"),
+    MOT_DE_PASSE_TROP_FAIBLE(HttpStatus.BAD_REQUEST, "Le mot de passe ne respecte pas la politique de sécurité"),
+
+    // --- Comptes
+    UTILISATEUR_INTROUVABLE(HttpStatus.NOT_FOUND, "Utilisateur introuvable"),
+    EMAIL_DEJA_UTILISE(HttpStatus.CONFLICT, "Cet email est déjà utilisé"),
+    MATRICULE_DEJA_UTILISE(HttpStatus.CONFLICT, "Ce matricule est déjà utilisé");
+
+    private final HttpStatus statut;
+    private final String messageParDefaut;
+
+    CodeErreur(HttpStatus statut, String messageParDefaut) {
+        this.statut = statut;
+        this.messageParDefaut = messageParDefaut;
+    }
+}

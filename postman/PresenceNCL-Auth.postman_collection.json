@@ -1,0 +1,283 @@
+{
+  "info": {
+    "name": "PresenceNCL - Authentification",
+    "description": "Tests du module d'authentification. Executer dans l'ordre. Les jetons sont enregistres automatiquement dans les variables de la collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminEmail", "value": "admin@presencencl.local" },
+    { "key": "adminMdpInitial", "value": "COLLE_ICI_APP_ADMIN_PASSWORD_DU_.env" },
+    { "key": "adminNouveauMdp", "value": "AdminPresence2026" },
+    { "key": "adminToken", "value": "" },
+    { "key": "adminRefresh", "value": "" },
+    { "key": "employeId", "value": "" },
+    { "key": "employeMatricule", "value": "EMP-001" },
+    { "key": "employeEmail", "value": "employe.test@presencencl.local" },
+    { "key": "employeMdpTemporaire", "value": "" },
+    { "key": "employeNouveauMdp", "value": "Employe2026Ok" },
+    { "key": "appareilId", "value": "telephone-test-001" },
+    { "key": "employeToken", "value": "" },
+    { "key": "employeRefresh", "value": "" },
+    { "key": "ancienRefresh", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Admin",
+      "item": [
+        {
+          "name": "1.1 Connexion admin (web, sans appareil)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('adminToken', d.accessToken);",
+            "pm.collectionVariables.set('adminRefresh', d.refreshToken);",
+            "pm.test('Doit changer son mot de passe', () => pm.expect(d.doitChangerMotDePasse).to.eql(true));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdpInitial}}\"\n}" }
+          }
+        },
+        {
+          "name": "1.2 Acces refuse tant que le mot de passe n'est pas change (403)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('403 MOT_DE_PASSE_A_CHANGER', () => {",
+            "  pm.response.to.have.status(403);",
+            "  pm.expect(pm.response.json().code).to.eql('MOT_DE_PASSE_A_CHANGER');",
+            "});"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs",
+            "body": { "mode": "raw", "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Test\",\n  \"prenom\": \"Employe\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\"\n}" }
+          }
+        },
+        {
+          "name": "1.3 Changer le mot de passe admin",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('adminToken', d.accessToken);",
+            "pm.collectionVariables.set('adminRefresh', d.refreshToken);",
+            "pm.test('Plus de changement exige', () => pm.expect(d.doitChangerMotDePasse).to.eql(false));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/auth/mot-de-passe",
+            "body": { "mode": "raw", "raw": "{\n  \"ancienMotDePasse\": \"{{adminMdpInitial}}\",\n  \"nouveauMotDePasse\": \"{{adminNouveauMdp}}\"\n}" }
+          }
+        },
+        {
+          "name": "1.4 Mon profil",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));"
+          ] } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/auth/moi"
+          }
+        },
+        {
+          "name": "1.5 Creer un employe",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('201 Created', () => pm.response.to.have.status(201));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('employeId', d.utilisateur.id);",
+            "pm.collectionVariables.set('employeMdpTemporaire', d.motDePasseTemporaire);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs",
+            "body": { "mode": "raw", "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Test\",\n  \"prenom\": \"Employe\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Employe",
+      "item": [
+        {
+          "name": "2.1 Connexion employe SANS appareil (400 APPAREIL_REQUIS)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('400 APPAREIL_REQUIS', () => pm.expect(pm.response.json().code).to.eql('APPAREIL_REQUIS'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdpTemporaire}}\"\n}" }
+          }
+        },
+        {
+          "name": "2.2 Connexion employe avec appareil (lie le telephone)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('employeToken', d.accessToken);",
+            "pm.collectionVariables.set('employeRefresh', d.refreshToken);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdpTemporaire}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}" }
+          }
+        },
+        {
+          "name": "2.3 Connexion depuis un AUTRE telephone (403 APPAREIL_NON_RECONNU)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('403 APPAREIL_NON_RECONNU', () => pm.expect(pm.response.json().code).to.eql('APPAREIL_NON_RECONNU'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdpTemporaire}}\",\n  \"appareilId\": \"autre-telephone-999\"\n}" }
+          }
+        },
+        {
+          "name": "2.4 Changer le mot de passe employe (mot de passe faible -> 400)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('400 VALIDATION ou MOT_DE_PASSE_TROP_FAIBLE', () => pm.response.to.have.status(400));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{employeToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/auth/mot-de-passe",
+            "body": { "mode": "raw", "raw": "{\n  \"ancienMotDePasse\": \"{{employeMdpTemporaire}}\",\n  \"nouveauMotDePasse\": \"motdepasse\"\n}" }
+          }
+        },
+        {
+          "name": "2.5 Changer le mot de passe employe",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('employeToken', d.accessToken);",
+            "pm.collectionVariables.set('employeRefresh', d.refreshToken);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{employeToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/auth/mot-de-passe",
+            "body": { "mode": "raw", "raw": "{\n  \"ancienMotDePasse\": \"{{employeMdpTemporaire}}\",\n  \"nouveauMotDePasse\": \"{{employeNouveauMdp}}\"\n}" }
+          }
+        },
+        {
+          "name": "2.6 Employe -> route admin (403 ACCES_REFUSE)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('403 ACCES_REFUSE', () => pm.expect(pm.response.json().code).to.eql('ACCES_REFUSE'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{employeToken}}" }],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/deverrouiller"
+          }
+        },
+        {
+          "name": "2.7 Rafraichir la session",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "const d = pm.response.json().donnees;",
+            "pm.collectionVariables.set('ancienRefresh', pm.collectionVariables.get('employeRefresh'));",
+            "pm.collectionVariables.set('employeToken', d.accessToken);",
+            "pm.collectionVariables.set('employeRefresh', d.refreshToken);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/rafraichir",
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{employeRefresh}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}" }
+          }
+        },
+        {
+          "name": "2.8 Rejouer l'ancien refresh token (vol simule -> 401, session revoquee)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 SESSION_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('SESSION_INVALIDE'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/rafraichir",
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{ancienRefresh}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}" }
+          }
+        },
+        {
+          "name": "2.9 Le refresh token recent est aussi revoque (401)",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 SESSION_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('SESSION_INVALIDE'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/rafraichir",
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{employeRefresh}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Admin - gestion des comptes",
+      "item": [
+        {
+          "name": "3.1 Reinitialiser l'appareil de l'employe",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/reinitialiser-appareil"
+          }
+        },
+        {
+          "name": "3.2 Reinitialiser le mot de passe de l'employe",
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "pm.collectionVariables.set('employeMdpTemporaire', pm.response.json().donnees.motDePasseTemporaire);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/reinitialiser-mot-de-passe"
+          }
+        },
+        {
+          "name": "3.3 Deverrouiller l'employe",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/deverrouiller"
+          }
+        },
+        {
+          "name": "3.4 Deconnexion admin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/deconnexion",
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{adminRefresh}}\"\n}" }
+          }
+        }
+      ]
+    }
+  ]
+}

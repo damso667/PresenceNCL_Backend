@@ -1,0 +1,64 @@
+package com.example.presencencl_backend.controller;
+
+import com.example.presencencl_backend.dto.ApiResponse;
+import com.example.presencencl_backend.dto.auth.AuthResponse;
+import com.example.presencencl_backend.dto.auth.ChangementMotDePasseRequest;
+import com.example.presencencl_backend.dto.auth.ConnexionRequest;
+import com.example.presencencl_backend.dto.auth.DeconnexionRequest;
+import com.example.presencencl_backend.dto.auth.RafraichirRequest;
+import com.example.presencencl_backend.dto.auth.UtilisateurResponse;
+import com.example.presencencl_backend.service.AuthService;
+import com.example.presencencl_backend.service.JwtService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping("/connexion")
+    public ResponseEntity<ApiResponse<AuthResponse>> connexion(@Valid @RequestBody ConnexionRequest requete) {
+        AuthResponse reponse = authService.connecter(requete);
+        String message = reponse.doitChangerMotDePasse()
+                ? "Connexion réussie. Vous devez changer votre mot de passe"
+                : "Connexion réussie";
+        return ResponseEntity.ok(ApiResponse.ok(message, reponse));
+    }
+
+    @PostMapping("/rafraichir")
+    public ResponseEntity<ApiResponse<AuthResponse>> rafraichir(@Valid @RequestBody RafraichirRequest requete) {
+        return ResponseEntity.ok(ApiResponse.ok("Session renouvelée", authService.rafraichir(requete)));
+    }
+
+    @PostMapping("/deconnexion")
+    public ResponseEntity<ApiResponse<Void>> deconnexion(@Valid @RequestBody DeconnexionRequest requete) {
+        authService.deconnecter(requete.refreshToken());
+        return ResponseEntity.ok(ApiResponse.ok("Déconnexion réussie"));
+    }
+
+    @PostMapping("/mot-de-passe")
+    public ResponseEntity<ApiResponse<AuthResponse>> changerMotDePasse(@AuthenticationPrincipal Jwt jwt,
+                                                                       @Valid @RequestBody ChangementMotDePasseRequest requete) {
+        AuthResponse reponse = authService.changerMotDePasse(
+                UUID.fromString(jwt.getSubject()), jwt.getClaimAsString(JwtService.CLAIM_APPAREIL), requete);
+        return ResponseEntity.ok(ApiResponse.ok("Mot de passe modifié. Vos autres sessions ont été fermées", reponse));
+    }
+
+    @GetMapping("/moi")
+    public ResponseEntity<ApiResponse<UtilisateurResponse>> moi(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(ApiResponse.ok("Profil", authService.moi(UUID.fromString(jwt.getSubject()))));
+    }
+}
