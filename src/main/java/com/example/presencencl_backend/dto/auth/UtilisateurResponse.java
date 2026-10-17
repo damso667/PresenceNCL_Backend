@@ -4,6 +4,7 @@ import com.example.presencencl_backend.enumerate.Role;
 import com.example.presencencl_backend.entity.Utilisateur;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -15,6 +16,10 @@ public record UtilisateurResponse(
         String nom,
         String prenom,
         String email,
+        String telephone,
+        String poste,
+        String departement,
+        LocalDate dateEmbauche,
         Role role,
         boolean actif,
         boolean appareilLie,
@@ -29,6 +34,10 @@ public record UtilisateurResponse(
                 u.getNom(),
                 u.getPrenom(),
                 u.getEmail(),
+                u.getTelephone(),
+                u.getPoste(),
+                u.getDepartement(),
+                u.getDateEmbauche(),
                 u.getRole(),
                 u.isActif(),
                 u.getAppareilId() != null,

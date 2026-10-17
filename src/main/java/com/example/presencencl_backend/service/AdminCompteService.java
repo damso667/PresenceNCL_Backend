@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -29,8 +28,8 @@ public class AdminCompteService {
 
     @Transactional
     public CompteCreeResponse creerCompte(UUID adminId, CreationCompteRequest requete) {
-        String email = requete.email().trim().toLowerCase(Locale.ROOT);
-        String matricule = normaliserMatricule(requete.matricule());
+        String email = Normalisation.email(requete.email());
+        String matricule = Normalisation.matricule(requete.matricule());
         if (utilisateurRepository.existsByEmailIgnoreCase(email)) {
             throw new ApiException(CodeErreur.EMAIL_DEJA_UTILISE);
         }
@@ -45,6 +44,10 @@ public class AdminCompteService {
         utilisateur.setPrenom(requete.prenom().trim());
         utilisateur.setEmail(email);
         utilisateur.setRole(requete.role());
+        utilisateur.setTelephone(Normalisation.telephone(requete.telephone()));
+        utilisateur.setPoste(Normalisation.texte(requete.poste()));
+        utilisateur.setDepartement(Normalisation.texte(requete.departement()));
+        utilisateur.setDateEmbauche(requete.dateEmbauche());
         utilisateur.setMotDePasse(motDePasseService.hacher(motDePasseTemporaire));
         utilisateur.setDoitChangerMdp(true);
         utilisateurRepository.save(utilisateur);
@@ -82,11 +85,6 @@ public class AdminCompteService {
         fermerSessions(utilisateur);
         auditService.enregistrer(ActionAudit.APPAREIL_REINITIALISE, adminId, utilisateur.getId(), null);
         return UtilisateurResponse.depuis(utilisateur);
-    }
-
-    /** Matricule absent ou vide -> null (le compte se connectera alors avec son email). */
-    private static String normaliserMatricule(String matricule) {
-        return matricule == null || matricule.isBlank() ? null : matricule.trim().toUpperCase(Locale.ROOT);
     }
 
     private Utilisateur trouver(UUID utilisateurId) {

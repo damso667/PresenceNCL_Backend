@@ -41,7 +41,15 @@ public enum CodeErreur {
     // --- Comptes
     UTILISATEUR_INTROUVABLE(HttpStatus.NOT_FOUND, "Utilisateur introuvable"),
     EMAIL_DEJA_UTILISE(HttpStatus.CONFLICT, "Cet email est déjà utilisé"),
-    MATRICULE_DEJA_UTILISE(HttpStatus.CONFLICT, "Ce matricule est déjà utilisé");
+    MATRICULE_DEJA_UTILISE(HttpStatus.CONFLICT, "Ce matricule est déjà utilisé"),
+
+    // --- Gestion des employes
+    ACTION_SUR_SOI_INTERDITE(HttpStatus.FORBIDDEN,
+            "Vous ne pouvez pas effectuer cette action sur votre propre compte"),
+    DERNIER_ADMIN(HttpStatus.CONFLICT,
+            "Impossible : ce compte est le dernier administrateur actif"),
+    COMPTE_DEJA_DESACTIVE(HttpStatus.CONFLICT, "Ce compte est déjà désactivé"),
+    COMPTE_DEJA_ACTIF(HttpStatus.CONFLICT, "Ce compte est déjà actif");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

@@ -9,6 +9,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -49,8 +50,32 @@ public class Utilisateur {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    // --- Informations professionnelles (toutes optionnelles)
+
+    @Column(length = 30)
+    private String telephone;
+
+    @Column(length = 100)
+    private String poste;
+
+    @Column(length = 100)
+    private String departement;
+
+    /** Aucune absence ne sera comptee avant cette date. */
+    @Column(name = "date_embauche")
+    private LocalDate dateEmbauche;
+
+    // --- Etat du compte
+
+    /** Un compte n'est jamais supprime (l'historique des presences doit rester) : il est desactive. */
     @Column(nullable = false)
     private boolean actif = true;
+
+    @Column(name = "desactive_le")
+    private Instant desactiveLe;
+
+    @Column(name = "motif_desactivation")
+    private String motifDesactivation;
 
     @Column(name = "doit_changer_mdp", nullable = false)
     private boolean doitChangerMdp = true;
