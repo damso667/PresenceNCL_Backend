@@ -1,0 +1,1150 @@
+{
+  "info": {
+    "name": "PresenceNCL - Module 2 : gestion des employes",
+    "description": "Executer dans l'ordre (ou avec le Runner). Renseigner adminEmail et adminMdp (mot de passe ACTUEL de l'admin, deja change). Les emails et matricules sont generes a chaque lancement : la collection peut etre relancee sans conflit.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@presencencl.local"
+    },
+    {
+      "key": "adminMdp",
+      "value": "COLLE_ICI_LE_MOT_DE_PASSE_ACTUEL_DE_L_ADMIN"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "adminId",
+      "value": ""
+    },
+    {
+      "key": "employeEmail",
+      "value": ""
+    },
+    {
+      "key": "employeMatricule",
+      "value": ""
+    },
+    {
+      "key": "employeId",
+      "value": ""
+    },
+    {
+      "key": "employeMdpTemporaire",
+      "value": ""
+    },
+    {
+      "key": "employeNouveauMdp",
+      "value": "Employe2026Ok"
+    },
+    {
+      "key": "employeToken",
+      "value": ""
+    },
+    {
+      "key": "appareilId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Preparation",
+      "item": [
+        {
+          "name": "1.1 Connexion admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().donnees.accessToken);",
+                  "pm.collectionVariables.set('adminId', pm.response.json().donnees.utilisateur.id);",
+                  "pm.test('mot de passe admin deja change', () => pm.expect(pm.response.json().donnees.doitChangerMotDePasse).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.2 Creer un employe complet (tous les champs)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const ts = Date.now();",
+                  "pm.collectionVariables.set('employeEmail', `paul.${ts}@presencencl.local`);",
+                  "pm.collectionVariables.set('employeMatricule', `EMP-${ts}`.slice(0, 30));",
+                  "pm.collectionVariables.set('appareilId', `telephone-${ts}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('employeId', pm.response.json().donnees.utilisateur.id);",
+                  "pm.collectionVariables.set('employeMdpTemporaire', pm.response.json().donnees.motDePasseTemporaire);",
+                  "pm.test('champs professionnels enregistres', () => { const u = pm.response.json().donnees.utilisateur; pm.expect(u.poste).to.eql('Comptable'); pm.expect(u.departement).to.eql('Finance'); pm.expect(u.dateEmbauche).to.eql('2026-09-01'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Ngono\",\n  \"prenom\": \"Paul\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\",\n  \"telephone\": \"+237 699 11 22 33\",\n  \"poste\": \"Comptable\",\n  \"departement\": \"Finance\",\n  \"dateEmbauche\": \"2026-09-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.3 Creer un employe SANS matricule ni telephone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('matricule null', () => pm.expect(pm.response.json().donnees.utilisateur.matricule).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Mballa\",\n  \"prenom\": \"Claire\",\n  \"email\": \"claire.{{$timestamp}}@presencencl.local\",\n  \"role\": \"EMPLOYE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Recherche et fiche",
+      "item": [
+        {
+          "name": "2.1 Lister (page 0, 20 par page)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('format page', () => { const d = pm.response.json().donnees; pm.expect(d).to.have.keys('contenu','page','taille','totalElements','totalPages','premiere','derniere'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs"
+          }
+        },
+        {
+          "name": "2.2 Rechercher par texte (plusieurs mots)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('employe trouve', () => pm.expect(pm.response.json().donnees.contenu.map(u => u.id)).to.include(pm.collectionVariables.get('employeId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?q=paul ngono"
+          }
+        },
+        {
+          "name": "2.3 Filtrer par role + actif + departement, tri par date d embauche",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('que des employes actifs de Finance', () => pm.response.json().donnees.contenu.forEach(u => { pm.expect(u.role).to.eql('EMPLOYE'); pm.expect(u.actif).to.eql(true); pm.expect(u.departement.toLowerCase()).to.eql('finance'); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?role=EMPLOYE&actif=true&departement=finance&tri=dateEmbauche&ordre=desc"
+          }
+        },
+        {
+          "name": "2.4 Tri non autorise (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code REQUETE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('REQUETE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?tri=motDePasse"
+          }
+        },
+        {
+          "name": "2.5 Taille de page trop grande (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code REQUETE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('REQUETE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?taille=500"
+          }
+        },
+        {
+          "name": "2.6 Role inconnu dans le filtre (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?role=PDG"
+          }
+        },
+        {
+          "name": "2.7 Fiche detaillee",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('pas de mot de passe ni appareil', () => { const d = pm.response.json().donnees; pm.expect(d).to.not.have.property('motDePasse'); pm.expect(d).to.not.have.property('appareilId'); pm.expect(d.doitChangerMotDePasse).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}"
+          }
+        },
+        {
+          "name": "2.8 Fiche d un id inexistant (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('code UTILISATEUR_INTROUVABLE', () => pm.expect(pm.response.json().code).to.eql('UTILISATEUR_INTROUVABLE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/00000000-0000-0000-0000-000000000000"
+          }
+        },
+        {
+          "name": "2.9 Id mal forme (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/pas-un-uuid"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Modification",
+      "item": [
+        {
+          "name": "3.1 Modifier l employe (PUT complet)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('modifications appliquees', () => { const d = pm.response.json().donnees; pm.expect(d.poste).to.eql('Chef comptable'); pm.expect(d.telephone).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Ngono\",\n  \"prenom\": \"Paul\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\",\n  \"telephone\": \"\",\n  \"poste\": \"Chef comptable\",\n  \"departement\": \"Finance & Audit\",\n  \"dateEmbauche\": \"2026-09-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "3.2 Email deja utilise par un autre compte (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code EMAIL_DEJA_UTILISE', () => pm.expect(pm.response.json().code).to.eql('EMAIL_DEJA_UTILISE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Ngono\",\n  \"prenom\": \"Paul\",\n  \"email\": \"{{adminEmail}}\",\n  \"role\": \"EMPLOYE\",\n  \"telephone\": \"+237 699 11 22 33\",\n  \"poste\": \"Comptable\",\n  \"departement\": \"Finance\",\n  \"dateEmbauche\": \"2026-09-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "3.3 Telephone invalide (400 VALIDATION)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION', () => pm.expect(pm.response.json().code).to.eql('VALIDATION'));",
+                  "pm.test('erreur sur le champ telephone', () => pm.expect(pm.response.json().erreurs).to.have.property('telephone'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matricule\": \"{{employeMatricule}}\",\n  \"nom\": \"Ngono\",\n  \"prenom\": \"Paul\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\",\n  \"telephone\": \"abc\",\n  \"poste\": \"Comptable\",\n  \"departement\": \"Finance\",\n  \"dateEmbauche\": \"2026-09-01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "3.4 Historique : la modification est tracee avec avant -> apres",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('UTILISATEUR_MODIFIE present', () => { const e = pm.response.json().donnees.contenu.find(x => x.action === 'UTILISATEUR_MODIFIE'); pm.expect(e).to.exist; pm.expect(e.details).to.include('poste : Comptable → Chef comptable'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/historique"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Protections de l admin",
+      "item": [
+        {
+          "name": "4.1 Se desactiver soi-meme (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code ACTION_SUR_SOI_INTERDITE', () => pm.expect(pm.response.json().code).to.eql('ACTION_SUR_SOI_INTERDITE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{adminId}}/desactiver"
+          }
+        },
+        {
+          "name": "4.2 Changer son propre role (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code ACTION_SUR_SOI_INTERDITE', () => pm.expect(pm.response.json().code).to.eql('ACTION_SUR_SOI_INTERDITE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{adminId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"EMPLOYE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Profil employe",
+      "item": [
+        {
+          "name": "5.1 Connexion employe (lie le telephone)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('employeToken', pm.response.json().donnees.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdpTemporaire}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.2 Profil inaccessible tant que le mot de passe est temporaire (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code MOT_DE_PASSE_A_CHANGER', () => pm.expect(pm.response.json().code).to.eql('MOT_DE_PASSE_A_CHANGER'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profil"
+          }
+        },
+        {
+          "name": "5.3 Changer le mot de passe employe",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('employeToken', pm.response.json().donnees.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/mot-de-passe",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ancienMotDePasse\": \"{{employeMdpTemporaire}}\",\n  \"nouveauMotDePasse\": \"{{employeNouveauMdp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.4 Modifier son telephone",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('espaces normalises', () => pm.expect(pm.response.json().donnees.telephone).to.eql('+237 677 00 00 01'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profil",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telephone\": \"+237   677  00  00  01\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.5 Voir son profil",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profil"
+          }
+        },
+        {
+          "name": "5.6 Employe -> liste des employes (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code ACCES_REFUSE', () => pm.expect(pm.response.json().code).to.eql('ACCES_REFUSE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Desactivation / reactivation",
+      "item": [
+        {
+          "name": "6.1 Desactiver l employe avec motif",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('desactive, appareil dissocie', () => { const d = pm.response.json().donnees; pm.expect(d.actif).to.eql(false); pm.expect(d.motifDesactivation).to.eql('Fin de contrat'); pm.expect(d.appareilLie).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/desactiver",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motif\": \"Fin de contrat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6.2 Son jeton est refuse immediatement (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('code JETON_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('JETON_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profil"
+          }
+        },
+        {
+          "name": "6.3 Il ne peut plus se connecter (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('code COMPTE_DESACTIVE', () => pm.expect(pm.response.json().code).to.eql('COMPTE_DESACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeNouveauMdp}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6.4 Desactiver une 2e fois (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code COMPTE_DEJA_DESACTIVE', () => pm.expect(pm.response.json().code).to.eql('COMPTE_DEJA_DESACTIVE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/desactiver"
+          }
+        },
+        {
+          "name": "6.5 Recherche des comptes inactifs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('employe dans les inactifs', () => pm.expect(pm.response.json().donnees.contenu.map(u => u.id)).to.include(pm.collectionVariables.get('employeId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs?actif=false"
+          }
+        },
+        {
+          "name": "6.6 Reactiver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('actif', () => pm.expect(pm.response.json().donnees.actif).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/reactiver"
+          }
+        },
+        {
+          "name": "6.7 Reactiver une 2e fois (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('code COMPTE_DEJA_ACTIF', () => pm.expect(pm.response.json().code).to.eql('COMPTE_DEJA_ACTIF'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/reactiver"
+          }
+        },
+        {
+          "name": "6.8 Il peut de nouveau se connecter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('employeToken', pm.response.json().donnees.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeNouveauMdp}}\",\n  \"appareilId\": \"{{appareilId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Changement de role",
+      "item": [
+        {
+          "name": "7.1 Promouvoir l employe ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('role ADMIN', () => pm.expect(pm.response.json().donnees.role).to.eql('ADMIN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7.2 Son ancien jeton est refuse (401, il doit se reconnecter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('code JETON_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('JETON_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profil"
+          }
+        },
+        {
+          "name": "7.3 Le repasser EMPLOYE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('role EMPLOYE', () => pm.expect(pm.response.json().donnees.role).to.eql('EMPLOYE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/role",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"EMPLOYE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7.4 Historique complet du compte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('actions tracees', () => { const a = pm.response.json().donnees.contenu.map(x => x.action); ['COMPTE_CREE','UTILISATEUR_MODIFIE','PROFIL_MODIFIE','COMPTE_DESACTIVE','COMPTE_REACTIVE','ROLE_MODIFIE'].forEach(x => pm.expect(a).to.include(x)); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/utilisateurs/{{employeId}}/historique?taille=50"
+          }
+        }
+      ]
+    }
+  ]
+}

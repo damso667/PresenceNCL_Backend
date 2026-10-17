@@ -2,12 +2,18 @@ package com.example.presencencl_backend.repository;
 
 import com.example.presencencl_backend.enumerate.Role;
 import com.example.presencencl_backend.entity.Utilisateur;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID> {
+public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>, JpaSpecificationExecutor<Utilisateur> {
 
     Optional<Utilisateur> findByEmailIgnoreCase(String email);
 
@@ -17,7 +23,19 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID> 
 
     boolean existsByMatriculeIgnoreCase(String matricule);
 
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
+
+    boolean existsByMatriculeIgnoreCaseAndIdNot(String matricule, UUID id);
+
     boolean existsByRole(Role role);
 
     boolean existsByAppareilIdAndIdNot(String appareilId, UUID id);
+
+    /**
+     * Verrouille les administrateurs actifs (toujours dans le meme ordre pour eviter un interblocage) :
+     * deux admins qui se desactivent mutuellement en meme temps ne peuvent pas laisser l'application sans admin.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Utilisateur u where u.role = :role and u.actif = true order by u.id")
+    List<Utilisateur> verrouillerActifsParRole(@Param("role") Role role);
 }
