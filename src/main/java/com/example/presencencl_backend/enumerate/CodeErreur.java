@@ -53,7 +53,20 @@ public enum CodeErreur {
 
     // --- Parametres de l'entreprise
     PARAMETRES_INVALIDES(HttpStatus.BAD_REQUEST, "Paramètres invalides"),
-    HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Horaire invalide");
+    HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Horaire invalide"),
+
+    // --- Congés, absences et calendrier
+    PERIODE_INVALIDE(HttpStatus.BAD_REQUEST, "Période de dates invalide"),
+    PERIODE_ABSENCE_INTROUVABLE(HttpStatus.NOT_FOUND, "Demande ou période d'absence introuvable"),
+    ACTION_NON_AUTORISEE(HttpStatus.FORBIDDEN, "Cette action n'est pas autorisée pour cet utilisateur"),
+    CHEVAUCHEMENT_ABSENCE(HttpStatus.CONFLICT, "Cette période chevauche une autre demande ou absence de l'employé"),
+    DEMANDE_DEJA_TRAITEE(HttpStatus.CONFLICT, "Cette demande a déjà été traitée"),
+    DECISION_INVALIDE(HttpStatus.BAD_REQUEST, "La décision doit être APPROUVEE ou REFUSEE"),
+    EMPLOYE_INACTIF(HttpStatus.CONFLICT, "Un employé inactif ne peut pas recevoir de nouvelle période d'absence"),
+    JOUR_FERIE_INTROUVABLE(HttpStatus.NOT_FOUND, "Jour férié introuvable"),
+    JOUR_FERIE_DEJA_EXISTANT(HttpStatus.CONFLICT, "Un jour férié existe déjà à cette date"),
+    PERIODE_CALENDRIER_TROP_LONGUE(HttpStatus.BAD_REQUEST, "La période de consultation du calendrier ne peut dépasser 366 jours"),
+    PERIODE_AVANT_EMBAUCHE(HttpStatus.BAD_REQUEST, "La période ne peut pas commencer avant la date d'embauche de l'employé");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

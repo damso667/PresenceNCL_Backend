@@ -1,0 +1,1197 @@
+{
+  "info": {
+    "_postman_id": "8f519c5f-6679-4a1d-9c2c-5a1aa3e2b04c",
+    "name": "PresenceNCL - Module 4 Calendrier, congés et absences",
+    "description": "Parcours Postman du module 4. Exécuter dans l'ordre. La collection crée un employé de test, lui fait changer son mot de passe, puis vérifie demandes, décisions, demi-journées, absences justifiées et jours fériés.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@presencencl.local"
+    },
+    {
+      "key": "adminMdp",
+      "value": "COLLE_ICI_LE_MOT_DE_PASSE_ACTUEL_DE_L_ADMIN"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "employeeEmail",
+      "value": ""
+    },
+    {
+      "key": "employeeId",
+      "value": ""
+    },
+    {
+      "key": "employeeTempPassword",
+      "value": ""
+    },
+    {
+      "key": "employeePassword",
+      "value": "EmployeTest2026!"
+    },
+    {
+      "key": "employeeDeviceId",
+      "value": "postman-device-calendrier"
+    },
+    {
+      "key": "employeeToken",
+      "value": ""
+    },
+    {
+      "key": "dateTest",
+      "value": ""
+    },
+    {
+      "key": "dateDemi",
+      "value": ""
+    },
+    {
+      "key": "dateDirect",
+      "value": ""
+    },
+    {
+      "key": "dateMaladie",
+      "value": ""
+    },
+    {
+      "key": "dateFerie",
+      "value": ""
+    },
+    {
+      "key": "demandeId",
+      "value": ""
+    },
+    {
+      "key": "demiMatinId",
+      "value": ""
+    },
+    {
+      "key": "demiApresMidiId",
+      "value": ""
+    },
+    {
+      "key": "jourFerieId",
+      "value": ""
+    }
+  ],
+  "event": [],
+  "item": [
+    {
+      "name": "1. Préparation et authentification",
+      "item": [
+        {
+          "name": "1.1 Connexion admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/connexion"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "const datePlus = (jours) => { const d = new Date(); d.setUTCHours(12, 0, 0, 0); d.setUTCDate(d.getUTCDate() + jours); return d.toISOString().slice(0, 10); };",
+                  "pm.collectionVariables.set('employeeEmail', 'postman.calendrier.' + Date.now() + '@example.test');",
+                  "pm.collectionVariables.set('dateTest', datePlus(7));",
+                  "pm.collectionVariables.set('dateDemi', datePlus(10));",
+                  "pm.collectionVariables.set('dateDirect', datePlus(14));",
+                  "pm.collectionVariables.set('dateMaladie', datePlus(17));",
+                  "pm.collectionVariables.set('dateFerie', datePlus(23));"
+                ],
+                "type": "text/javascript"
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connexion admin : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Réponse uniforme', () => pm.expect(r.succes).to.eql(true));",
+                  "if (r.donnees) pm.collectionVariables.set('adminToken', r.donnees.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Création d'un employé de test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"TestCalendrier\",\n  \"prenom\": \"Employe\",\n  \"email\": \"{{employeeEmail}}\",\n  \"role\": \"EMPLOYE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/utilisateurs"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Création employé : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.collectionVariables.set('employeeId', r.donnees.utilisateur.id); pm.collectionVariables.set('employeeTempPassword', r.donnees.motDePasseTemporaire); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Première connexion employé et liaison appareil",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{employeeEmail}}\",\n  \"motDePasse\": \"{{employeeTempPassword}}\",\n  \"appareilId\": \"{{employeeDeviceId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/connexion"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Connexion employé : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.collectionVariables.set('employeeToken', r.donnees.accessToken); pm.test('Changement initial requis', () => pm.expect(r.donnees.doitChangerMotDePasse).to.eql(true)); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Changement du mot de passe temporaire",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ancienMotDePasse\": \"{{employeeTempPassword}}\",\n  \"nouveauMotDePasse\": \"{{employeePassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/mot-de-passe"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Changement mot de passe : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('employeeToken', r.donnees.accessToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Demande de congé et décision admin",
+      "item": [
+        {
+          "name": "2.1 L'employé demande un congé journée complète",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateTest}}\",\n  \"dateFin\": \"{{dateTest}}\",\n  \"periodeJournee\": \"JOURNEE_COMPLETE\",\n  \"motif\": \"Congé personnel\",\n  \"commentaire\": \"Demande créée par la collection de test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Demande créée : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.collectionVariables.set('demandeId', r.donnees.id); pm.test('État initial en attente', () => pm.expect(r.donnees.statut).to.eql('EN_ATTENTE')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 L'employé consulte ses demandes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conges/mes-demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consultation personnelle : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('La demande est présente', () => pm.expect(r.donnees.some(x => x.id === pm.collectionVariables.get('demandeId'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 L'admin voit les demandes en attente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/periodes-absence?debut={{dateTest}}&fin={{dateTest}}&statut=EN_ATTENTE&page=0&taille=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Liste admin : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('La demande apparaît dans la file admin', () => pm.expect(r.donnees.contenu.some(x => x.id === pm.collectionVariables.get('demandeId'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 L'admin approuve la demande",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROUVEE\",\n  \"commentaire\": \"Accord de la direction\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges/{{demandeId}}/decision"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Approbation : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.test('Statut approuvé', () => pm.expect(r.donnees.statut).to.eql('APPROUVEE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Refus d'une nouvelle demande avec motif de décision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateDirect}}\",\n  \"dateFin\": \"{{dateDirect}}\",\n  \"periodeJournee\": \"JOURNEE_COMPLETE\",\n  \"motif\": \"Congé personnel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Deuxième demande créée : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('demandeRefusId', r.donnees.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 L'admin refuse la demande",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REFUSEE\",\n  \"commentaire\": \"Période non disponible\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges/{{demandeRefusId}}/decision"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refus : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.test('Statut refusé', () => pm.expect(r.donnees.statut).to.eql('REFUSEE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.7 Une demande approuvée ne peut être traitée une seconde fois (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"REFUSEE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges/{{demandeId}}/decision"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Demande déjà traitée : HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Code métier stable', () => pm.expect(pm.response.json().code).to.eql('DEMANDE_DEJA_TRAITEE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.8 Une période chevauchant un congé approuvé est refusée (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateTest}}\",\n  \"dateFin\": \"{{dateTest}}\",\n  \"periodeJournee\": \"JOURNEE_COMPLETE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Chevauchement : HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Code chevauchement', () => pm.expect(pm.response.json().code).to.eql('CHEVAUCHEMENT_ABSENCE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.9 L'employé ne peut pas consulter la liste admin (403)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/periodes-absence"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Accès refusé : HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.10 Créer une demande qui sera annulée par l employé",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dateDebut\":\"{{dateMaladie}}\",\"dateFin\":\"{{dateMaladie}}\",\"periodeJournee\":\"JOURNEE_COMPLETE\",\"motif\":\"Demande à retirer\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Demande temporaire créée : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('demandeAnnulerId', r.donnees.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.11 Annuler une demande encore en attente",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conges/demandes/{{demandeAnnulerId}}/annuler"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Annulation par l employé : HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Statut annulé', () => pm.expect(pm.response.json().donnees.statut).to.eql('ANNULEE'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Demi-journées et périodes accordées par l'admin",
+      "item": [
+        {
+          "name": "3.1 Demande de demi-journée matin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateDemi}}\",\n  \"dateFin\": \"{{dateDemi}}\",\n  \"periodeJournee\": \"DEMI_JOURNEE_MATIN\",\n  \"motif\": \"Rendez-vous personnel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Demi-journée matin créée', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('demiMatinId', r.donnees.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 Approbation demi-journée matin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROUVEE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges/{{demiMatinId}}/decision"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Approbation matin : HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 Demi-journée après-midi le même jour autorisée",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateDemi}}\",\n  \"dateFin\": \"{{dateDemi}}\",\n  \"periodeJournee\": \"DEMI_JOURNEE_APRES_MIDI\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Demi-journée opposée acceptée : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('demiApresMidiId', r.donnees.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Approbation demi-journée après-midi",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"APPROUVEE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges/{{demiApresMidiId}}/decision"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Approbation après-midi : HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.5 Congé accordé directement par l'admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"utilisateurId\": \"{{employeeId}}\",\n  \"dateDebut\": \"{{dateDirect}}\",\n  \"dateFin\": \"{{dateDirect}}\",\n  \"periodeJournee\": \"JOURNEE_COMPLETE\",\n  \"motif\": \"Congé accordé par la direction\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/conges"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Congé accordé directement : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.test('Déjà approuvé', () => pm.expect(r.donnees.statut).to.eql('APPROUVEE')); pm.test('Créé par admin', () => pm.expect(r.donnees.origine).to.eql('SAISIE_ADMIN')); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Congé accordé directement : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.collectionVariables.set('absenceDirectId',r.donnees.id); pm.test('Déjà approuvé', () => pm.expect(r.donnees.statut).to.eql('APPROUVEE')); pm.test('Créé par admin', () => pm.expect(r.donnees.origine).to.eql('SAISIE_ADMIN')); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.6 Absence justifiée saisie par l'admin (maladie/malaise)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"utilisateurId\": \"{{employeeId}}\",\n  \"dateDebut\": \"{{dateMaladie}}\",\n  \"dateFin\": \"{{dateMaladie}}\",\n  \"periodeJournee\": \"JOURNEE_COMPLETE\",\n  \"motif\": \"Maladie\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/absences-justifiees"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Absence justifiée : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) { pm.test('Type absence justifiée', () => pm.expect(r.donnees.nature).to.eql('ABSENCE_JUSTIFIEE')); pm.test('État approuvé', () => pm.expect(r.donnees.statut).to.eql('APPROUVEE')); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.7 Demi-journée avec plusieurs dates refusée (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateDebut\": \"{{dateDemi}}\",\n  \"dateFin\": \"{{dateDirect}}\",\n  \"periodeJournee\": \"DEMI_JOURNEE_MATIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/conges/demandes"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Demi-journée multi-jours : HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Code période invalide', () => pm.expect(pm.response.json().code).to.eql('PERIODE_INVALIDE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.8 Corriger une période accordée en l annulant avec un motif",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"motif\":\"Correction de test : période saisie par erreur\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/periodes-absence/{{absenceDirectId}}/annuler"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Annulation admin : HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Statut annulé, historique conservé', () => pm.expect(pm.response.json().donnees.statut).to.eql('ANNULEE'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Jours fériés",
+      "item": [
+        {
+          "name": "4.1 Créer un jour férié",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{dateFerie}}\",\n  \"libelle\": \"Jour férié de test Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/jours-feries"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Jour férié créé : HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "if (r.donnees) pm.collectionVariables.set('jourFerieId', r.donnees.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 Le même jour férié ne peut être créé deux fois (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{dateFerie}}\",\n  \"libelle\": \"Doublon de test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/admin/jours-feries"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Doublon jour férié : HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Code doublon stable', () => pm.expect(pm.response.json().code).to.eql('JOUR_FERIE_DEJA_EXISTANT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 Jours fériés visibles par l'employé connecté",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/jours-feries?debut={{dateFerie}}&fin={{dateFerie}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Consultation jours fériés : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Le jour de test est visible', () => pm.expect(r.donnees.some(x => x.id === pm.collectionVariables.get('jourFerieId'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4 Désactiver le jour férié (conservation historique)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/jours-feries/{{jourFerieId}}/desactiver"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Désactivation : HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Désactivé sans suppression', () => pm.expect(pm.response.json().donnees.actif).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.5 Le jour désactivé disparaît du calendrier public",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/jours-feries?debut={{dateFerie}}&fin={{dateFerie}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Calendrier public : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Jour désactivé non publié', () => pm.expect(r.donnees.some(x => x.id === pm.collectionVariables.get('jourFerieId'))).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.6 Réactiver le jour férié",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/jours-feries/{{jourFerieId}}/reactiver"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Réactivation : HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Actif après réactivation', () => pm.expect(pm.response.json().donnees.actif).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Calendrier personnel et annulation",
+      "item": [
+        {
+          "name": "5.1 Consultation calendrier personnel",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/calendrier?debut={{dateTest}}&fin={{dateFerie}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Calendrier personnel : HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Période retournée', () => pm.expect(r.donnees.debut).to.eql(pm.collectionVariables.get('dateTest')));",
+                  "pm.test('Les périodes ne concernent que le profil connecté', () => pm.expect(r.donnees.mesPeriodes.every(x => x.utilisateurId === pm.collectionVariables.get('employeeId'))).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 L'employé ne peut pas annuler un congé approuvé (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employeeToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conges/demandes/{{demandeId}}/annuler"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Annulation après décision refusée : HTTP 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
