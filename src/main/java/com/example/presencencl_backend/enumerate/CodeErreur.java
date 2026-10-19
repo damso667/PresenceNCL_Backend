@@ -66,7 +66,20 @@ public enum CodeErreur {
     JOUR_FERIE_INTROUVABLE(HttpStatus.NOT_FOUND, "Jour férié introuvable"),
     JOUR_FERIE_DEJA_EXISTANT(HttpStatus.CONFLICT, "Un jour férié existe déjà à cette date"),
     PERIODE_CALENDRIER_TROP_LONGUE(HttpStatus.BAD_REQUEST, "La période de consultation du calendrier ne peut dépasser 366 jours"),
-    PERIODE_AVANT_EMBAUCHE(HttpStatus.BAD_REQUEST, "La période ne peut pas commencer avant la date d'embauche de l'employé");
+    PERIODE_AVANT_EMBAUCHE(HttpStatus.BAD_REQUEST, "La période ne peut pas commencer avant la date d'embauche de l'employé"),
+
+    // --- Borne QR et pointages
+    QR_INVALIDE(HttpStatus.BAD_REQUEST, "Le QR code est invalide ou expiré"),
+    ARRIVEE_REFUSEE(HttpStatus.FORBIDDEN, "L'heure limite d'arrivée est dépassée"),
+    POINTAGE_DEJA_EFFECTUE(HttpStatus.CONFLICT, "Ce pointage a déjà été effectué"),
+    JOURNEE_TERMINEE(HttpStatus.CONFLICT, "Les deux pointages de la journée sont déjà enregistrés"),
+    AUCUNE_ARRIVEE(HttpStatus.CONFLICT, "Une arrivée doit être enregistrée avant le départ"),
+    BORNE_NON_CONFIGUREE(HttpStatus.SERVICE_UNAVAILABLE, "Le compte de la borne n'est pas configuré"),
+    ROLE_BORNE_RESERVE(HttpStatus.BAD_REQUEST, "Le rôle BORNE est réservé au compte configuré au démarrage"),
+    EMPLOYE_NON_CONVOQUE(HttpStatus.FORBIDDEN, "Cet employé n'est pas convoqué pour travailler ce samedi"),
+    CONVOCATION_INTROUVABLE(HttpStatus.NOT_FOUND, "Convocation introuvable"),
+    CONVOCATION_DEJA_EXISTANTE(HttpStatus.CONFLICT, "Cet employé est déjà convoqué à cette date"),
+    CONVOCATION_DATE_INVALIDE(HttpStatus.BAD_REQUEST, "Une convocation ne peut être créée que pour un samedi travaillé");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

@@ -1,0 +1,124 @@
+{
+  "info": {
+    "name": "PresenceNCL - Module 5 : borne QR et pointages",
+    "description": "Renseigner adminEmail/adminMdp et borneEmail/borneMdp. Exécuter dans l'ordre. Le compte borne est créé au démarrage via APP_BORNE_EMAIL et APP_BORNE_PASSWORD. Les pointages utilisent l'heure réelle du serveur (Africa/Douala), jamais une heure envoyée par Postman.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminEmail", "value": "admin@entreprise.com" },
+    { "key": "adminMdp", "value": "REMPLACER_PAR_MDP_ADMIN_ACTUEL" },
+    { "key": "borneEmail", "value": "borne@entreprise.com" },
+    { "key": "borneMdp", "value": "REMPLACER_PAR_APP_BORNE_PASSWORD" },
+    { "key": "employeEmail", "value": "pointage.test@entreprise.com" },
+    { "key": "employeId", "value": "" },
+    { "key": "employeMdpTemporaire", "value": "" },
+    { "key": "employeMdp", "value": "EmployeTest2026" },
+    { "key": "adminToken", "value": "" },
+    { "key": "borneToken", "value": "" },
+    { "key": "employeToken", "value": "" },
+    { "key": "qrToken", "value": "" },
+    { "key": "qrId", "value": "" },
+    { "key": "pointageIdempotence", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Préparation et authentification",
+      "item": [
+        {
+          "name": "1.1 Connexion administrateur",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('adminToken',pm.response.json().donnees.accessToken);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/connexion", "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdp}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "1.2 Créer l'employé de test (email unique)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('201',()=>pm.response.to.have.status(201));", "const d=pm.response.json().donnees; pm.collectionVariables.set('employeId',d.utilisateur.id); pm.collectionVariables.set('employeMdpTemporaire',d.motDePasseTemporaire);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/utilisateurs", "body": { "mode": "raw", "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Pointage\",\n  \"email\": \"{{employeEmail}}\",\n  \"role\": \"EMPLOYE\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "1.3 Première connexion employé (lier son appareil)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('employeToken',pm.response.json().donnees.accessToken);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/connexion", "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdpTemporaire}}\",\n  \"appareilId\": \"postman-mobile-pointage\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "1.4 Changer le mot de passe temporaire",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('employeToken',pm.response.json().donnees.accessToken);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/auth/mot-de-passe", "body": { "mode": "raw", "raw": "{\n  \"ancienMotDePasse\": \"{{employeMdpTemporaire}}\",\n  \"nouveauMotDePasse\": \"{{employeMdp}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "1.5 Reconnexion employé avec le nouveau mot de passe",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('employeToken',pm.response.json().donnees.accessToken);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/connexion", "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{employeEmail}}\",\n  \"motDePasse\": \"{{employeMdp}}\",\n  \"appareilId\": \"postman-mobile-pointage\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "1.6 Connexion de la borne",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('borneToken',pm.response.json().donnees.accessToken);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/connexion", "body": { "mode": "raw", "raw": "{\n  \"identifiant\": \"{{borneEmail}}\",\n  \"motDePasse\": \"{{borneMdp}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        }
+      ]
+    },
+    {
+      "name": "2. Borne QR et pointages (à exécuter rapidement : QR valide 45 s)",
+      "item": [
+        {
+          "name": "2.1 La borne obtient un QR signé",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "const q=pm.response.json().donnees; pm.collectionVariables.set('qrToken',q.token);", "const parts=q.token.split('.'); const payload=JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/'))); pm.collectionVariables.set('qrId',payload.jti);", "pm.test('expiration dans environ 45 secondes',()=>pm.expect(new Date(q.expireLe)-new Date(q.emisLe)).to.be.closeTo(45000,2000));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{borneToken}}" }], "url": "{{baseUrl}}/api/borne/qr" }
+        },
+        {
+          "name": "2.2 L'employé scanne le QR (premier scan = arrivée)",
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('pointageIdempotence',pm.variables.replaceIn('{{$guid}}'));"] } }, { "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "const p=pm.response.json().donnees; pm.test('premier scan = ENTREE',()=>pm.expect(p.type).to.eql('ENTREE')); pm.collectionVariables.set('pointageId',p.id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/pointages", "body": { "mode": "raw", "raw": "{\n  \"qrToken\": \"{{qrToken}}\",\n  \"requestId\": \"{{pointageIdempotence}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "2.3 Réessayer la même requête réseau (idempotent)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 idempotent',()=>pm.response.to.have.status(200));", "pm.test('même pointage retourné',()=>pm.expect(pm.response.json().donnees.id).to.eql(pm.collectionVariables.get('pointageId')));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/pointages", "body": { "mode": "raw", "raw": "{\n  \"qrToken\": \"{{qrToken}}\",\n  \"requestId\": \"{{pointageIdempotence}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "2.4 Mes pointages du jour",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200 et au moins une entrée',()=>{pm.response.to.have.status(200);pm.expect(pm.response.json().donnees[0].type).to.eql('ENTREE');});"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/pointages/moi" }
+        },
+        {
+          "name": "2.5 QR invalide (erreur métier unifiée)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('400 QR_INVALIDE',()=>{pm.response.to.have.status(400);pm.expect(pm.response.json().code).to.eql('QR_INVALIDE');});"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/pointages", "body": { "mode": "raw", "raw": "{\n  \"qrToken\": \"qr-falsifie\",\n  \"requestId\": \"{{$guid}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "2.6 La borne renouvelle le QR pour le départ",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.collectionVariables.set('qrToken',pm.response.json().donnees.token);"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{borneToken}}" }], "url": "{{baseUrl}}/api/borne/qr" }
+        },
+        {
+          "name": "2.7 Scanner le QR une seconde fois (SORTIE)",
+          "event": [{ "listen": "prerequest", "script": { "exec": ["pm.collectionVariables.set('pointageIdempotence',pm.variables.replaceIn('{{$guid}}'));"] } }, { "listen": "test", "script": { "exec": ["pm.test('200',()=>pm.response.to.have.status(200));", "pm.test('deuxième scan = SORTIE',()=>pm.expect(pm.response.json().donnees.type).to.eql('SORTIE'));"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/pointages", "body": { "mode": "raw", "raw": "{\n  \"qrToken\": \"{{qrToken}}\",\n  \"requestId\": \"{{pointageIdempotence}}\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "2.8 Accès borne refusé à un employé",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('403',()=>pm.response.to.have.status(403));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{employeToken}}" }], "url": "{{baseUrl}}/api/borne/qr" }
+        }
+      ]
+    },
+    {
+      "name": "3. Convocation du samedi (admin)",
+      "item": [
+        {
+          "name": "3.1 Créer la convocation (choisir un samedi futur)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('201 ou 200 selon API',()=>pm.expect(pm.response.code).to.be.oneOf([200,201]));", "if(pm.response.code<300)pm.collectionVariables.set('convocationId',pm.response.json().donnees.id);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/convocations", "body": { "mode": "raw", "raw": "{\n  \"utilisateurId\": \"{{employeId}}\",\n  \"dateTravail\": \"REMPLACER_PAR_UN_SAMEDI_FUTUR\"\n}", "options": { "raw": { "language": "json" } } } }
+        },
+        {
+          "name": "3.2 Lister les convocations de cette date",
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/convocations?date=REMPLACER_PAR_UN_SAMEDI_FUTUR" }
+        },
+        {
+          "name": "3.3 Annuler une convocation",
+          "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/admin/convocations/{{convocationId}}" }
+        }
+      ]
+    }
+  ]
+}
