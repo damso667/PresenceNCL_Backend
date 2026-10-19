@@ -31,6 +31,11 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
 
     boolean existsByAppareilIdAndIdNot(String appareilId, UUID id);
 
+    /** Sérialise la création et l'approbation de périodes d'absence pour le même employé. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Utilisateur u where u.id = :id")
+    Optional<Utilisateur> verrouillerParId(@Param("id") UUID id);
+
     /**
      * Verrouille les administrateurs actifs (toujours dans le meme ordre pour eviter un interblocage) :
      * deux admins qui se desactivent mutuellement en meme temps ne peuvent pas laisser l'application sans admin.
