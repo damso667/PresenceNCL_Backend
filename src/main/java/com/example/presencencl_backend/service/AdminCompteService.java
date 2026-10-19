@@ -28,6 +28,9 @@ public class AdminCompteService {
 
     @Transactional
     public CompteCreeResponse creerCompte(UUID adminId, CreationCompteRequest requete) {
+        if (requete.role() == com.example.presencencl_backend.enumerate.Role.BORNE) {
+            throw new ApiException(CodeErreur.ROLE_BORNE_RESERVE);
+        }
         String email = Normalisation.email(requete.email());
         String matricule = Normalisation.matricule(requete.matricule());
         if (utilisateurRepository.existsByEmailIgnoreCase(email)) {

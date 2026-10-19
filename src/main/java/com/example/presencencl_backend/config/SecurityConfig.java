@@ -53,7 +53,9 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/error").permitAll()
                         // accessibles meme avec un mot de passe temporaire
                         .requestMatchers("/api/auth/mot-de-passe", "/api/auth/moi").authenticated()
+                        .requestMatchers("/api/borne/**").hasRole("BORNE")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/pointages/**").hasAnyRole("EMPLOYE", "ADMIN")
                         .anyRequest().hasAnyRole("EMPLOYE", "ADMIN"))
                 .oauth2ResourceServer(o -> o
                         .bearerTokenResolver(bearerTokenResolver())

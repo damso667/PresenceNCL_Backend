@@ -132,6 +132,9 @@ public class EmployeService {
      */
     @Transactional
     public UtilisateurDetailResponse changerRole(UUID adminId, UUID utilisateurId, Role nouveauRole) {
+        if (nouveauRole == Role.BORNE) {
+            throw new ApiException(CodeErreur.ROLE_BORNE_RESERVE);
+        }
         interdireSurSoi(adminId, utilisateurId);
         Utilisateur u = trouver(utilisateurId);
         if (u.getRole() == nouveauRole) {
