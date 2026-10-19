@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,10 +33,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return construire(ex.getCode(), ex.getMessage());
     }
 
+    /**
+     * Doublon (23505) ou reference vers une donnee liee (23503) : vrai conflit cote client -> 409.
+     * Toute autre violation (CHECK, NOT NULL...) est un bug serveur : 500 + log d'erreur, pour ne pas le masquer.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> gererViolationIntegrite(DataIntegrityViolationException ex) {
-        log.warn("Violation de contrainte en base : {}", ex.getMostSpecificCause().getMessage());
-        return construire(CodeErreur.CONFLIT_DONNEES, CodeErreur.CONFLIT_DONNEES.getMessageParDefaut());
+        String etatSql = ex.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
+        if ("23505".equals(etatSql) || "23503".equals(etatSql)) {
+            log.warn("Conflit de données : {}", ex.getMostSpecificCause().getMessage());
+            return construire(CodeErreur.CONFLIT_DONNEES, CodeErreur.CONFLIT_DONNEES.getMessageParDefaut());
+        }
+        log.error("Contrainte de base de données violée (bug serveur)", ex);
+        return construire(CodeErreur.ERREUR_INTERNE, CodeErreur.ERREUR_INTERNE.getMessageParDefaut());
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
