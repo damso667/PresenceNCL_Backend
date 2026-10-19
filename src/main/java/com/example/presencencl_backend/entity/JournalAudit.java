@@ -28,7 +28,7 @@ public class JournalAudit {
     @Column(nullable = false, updatable = false)
     private Instant horodatage;
 
-    @Convert(converter = ActionAuditConverter.class)
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 60)
     private ActionAudit action;
 

@@ -1,0 +1,1157 @@
+{
+  "info": {
+    "name": "PresenceNCL - Module 3 : parametres et horaires",
+    "description": "Executer dans l'ordre. ATTENTION : le dossier 1 remet LUNDI, SAMEDI, DIMANCHE et la tolerance aux valeurs par defaut, et le dossier 6 les restaure en fin de test. Renseigner adminEmail et adminMdp (mot de passe actuel).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@presencencl.local"
+    },
+    {
+      "key": "adminMdp",
+      "value": "COLLE_ICI_LE_MOT_DE_PASSE_ACTUEL_DE_L_ADMIN"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "nomEntreprise",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Preparation (valeurs par defaut)",
+      "item": [
+        {
+          "name": "1.1 Connexion admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().donnees.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/connexion",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.2 Tolerance 0 min, fuseau Africa/Douala",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"{{nomEntreprise}}\",\n  \"fuseauHoraire\": \"Africa/Douala\",\n  \"toleranceRetardMinutes\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.3 LUNDI par defaut",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/LUNDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"18:30\",\n  \"pauseDebut\": \"12:30\",\n  \"pauseFin\": \"14:30\",\n  \"heureLimiteArrivee\": \"14:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.4 SAMEDI par defaut",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/SAMEDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"SUR_CONVOCATION\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"13:30\",\n  \"pauseDebut\": null,\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "1.5 DIMANCHE repos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/DIMANCHE",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"REPOS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Consultation",
+      "item": [
+        {
+          "name": "2.1 Voir les parametres et la semaine",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().donnees;",
+                  "pm.test('7 jours dans l ordre', () => pm.expect(d.semaine.map(j => j.jour)).to.eql(['LUNDI','MARDI','MERCREDI','JEUDI','VENDREDI','SAMEDI','DIMANCHE']));",
+                  "pm.test('fuseau Cameroun', () => pm.expect(d.fuseauHoraire).to.eql('Africa/Douala'));",
+                  "pm.test('lundi 08:30-18:30', () => { const l = d.semaine[0]; pm.expect(l.heureDebut).to.eql('08:30'); pm.expect(l.heureFin).to.eql('18:30'); pm.expect(l.limiteArriveeEffective).to.eql('14:30'); });",
+                  "pm.test('samedi : limite effective = fin', () => pm.expect(d.semaine[5].limiteArriveeEffective).to.eql('13:30'));",
+                  "pm.test('aujourd hui renseigne', () => pm.expect(d.aujourdhui.date).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/parametres"
+          }
+        },
+        {
+          "name": "2.2 Sans jeton (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/parametres"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Simulation des regles (lundi 19/10/2026)",
+      "item": [
+        {
+          "name": "3.1 Arrivee 07:45 -> EN_AVANCE 45 min",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_AVANCE', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_AVANCE'));",
+                  "pm.test('45 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(45));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=07:45&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.2 Arrivee 08:30 -> A_L_HEURE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut A_L_HEURE', () => pm.expect(pm.response.json().donnees.statut).to.eql('A_L_HEURE'));",
+                  "pm.test('0 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=08:30&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.3 Arrivee 09:10 -> EN_RETARD 40 min",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_RETARD', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_RETARD'));",
+                  "pm.test('40 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(40));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=09:10&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.4 Arrivee 13:00 pendant la pause -> EN_RETARD (autorisee)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_RETARD', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_RETARD'));",
+                  "pm.test('270 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(270));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=13:00&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.5 Arrivee 14:30 pile -> EN_RETARD (encore autorisee)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_RETARD', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_RETARD'));",
+                  "pm.test('360 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(360));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=14:30&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.6 Arrivee 14:31 -> ARRIVEE_REFUSEE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut ARRIVEE_REFUSEE', () => pm.expect(pm.response.json().donnees.statut).to.eql('ARRIVEE_REFUSEE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=14:31&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.7 Depart 17:00 -> DEPART_ANTICIPE 90 min",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut DEPART_ANTICIPE', () => pm.expect(pm.response.json().donnees.statut).to.eql('DEPART_ANTICIPE'));",
+                  "pm.test('90 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(90));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=17:00&type=SORTIE"
+          }
+        },
+        {
+          "name": "3.8 Depart 18:45 -> DEPART_A_L_HEURE (+15 min)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut DEPART_A_L_HEURE', () => pm.expect(pm.response.json().donnees.statut).to.eql('DEPART_A_L_HEURE'));",
+                  "pm.test('15 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(15));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=18:45&type=SORTIE"
+          }
+        },
+        {
+          "name": "3.9 Samedi 09:00 -> EN_RETARD, jour sur convocation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_RETARD', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_RETARD'));",
+                  "pm.test('30 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(30));",
+                  "pm.test('sur convocation', () => pm.expect(pm.response.json().donnees.typeJour).to.eql('SUR_CONVOCATION'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-24&heure=09:00&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.10 Samedi 13:31 -> ARRIVEE_REFUSEE (apres la fin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut ARRIVEE_REFUSEE', () => pm.expect(pm.response.json().donnees.statut).to.eql('ARRIVEE_REFUSEE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-24&heure=13:31&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.11 Dimanche -> JOUR_NON_TRAVAILLE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut JOUR_NON_TRAVAILLE', () => pm.expect(pm.response.json().donnees.statut).to.eql('JOUR_NON_TRAVAILLE'));",
+                  "pm.test('0 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-25&heure=10:00&type=ENTREE"
+          }
+        },
+        {
+          "name": "3.12 Sans date ni heure -> maintenant (Cameroun)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation"
+          }
+        },
+        {
+          "name": "3.13 Heure mal formee (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=9h10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Parametres generaux",
+      "item": [
+        {
+          "name": "4.1 Tolerance 15 min",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('tolerance 15', () => pm.expect(pm.response.json().donnees.toleranceRetardMinutes).to.eql(15));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"{{nomEntreprise}}\",\n  \"fuseauHoraire\": \"Africa/Douala\",\n  \"toleranceRetardMinutes\": 15\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4.2 Arrivee 08:45 -> A_L_HEURE (dans la tolerance)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut A_L_HEURE', () => pm.expect(pm.response.json().donnees.statut).to.eql('A_L_HEURE'));",
+                  "pm.test('0 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=08:45&type=ENTREE"
+          }
+        },
+        {
+          "name": "4.3 Arrivee 08:46 -> EN_RETARD 16 min (compte depuis 08:30)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut EN_RETARD', () => pm.expect(pm.response.json().donnees.statut).to.eql('EN_RETARD'));",
+                  "pm.test('16 min', () => pm.expect(pm.response.json().donnees.minutes).to.eql(16));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-19&heure=08:46&type=ENTREE"
+          }
+        },
+        {
+          "name": "4.4 Tolerance 500 min (400 VALIDATION)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code VALIDATION', () => pm.expect(pm.response.json().code).to.eql('VALIDATION'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"{{nomEntreprise}}\",\n  \"fuseauHoraire\": \"Africa/Douala\",\n  \"toleranceRetardMinutes\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "4.5 Fuseau inconnu (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code PARAMETRES_INVALIDES', () => pm.expect(pm.response.json().code).to.eql('PARAMETRES_INVALIDES'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"{{nomEntreprise}}\",\n  \"fuseauHoraire\": \"Mars/Olympus\",\n  \"toleranceRetardMinutes\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Horaires : controles de coherence",
+      "item": [
+        {
+          "name": "5.1 Fin avant debut (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/LUNDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\",\n  \"heureDebut\": \"18:30\",\n  \"heureFin\": \"08:30\",\n  \"pauseDebut\": \"12:30\",\n  \"pauseFin\": \"14:30\",\n  \"heureLimiteArrivee\": \"14:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.2 Pause incomplete (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/LUNDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"18:30\",\n  \"pauseDebut\": \"12:30\",\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": \"14:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.3 Pause hors de la journee (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/LUNDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"18:30\",\n  \"pauseDebut\": \"07:00\",\n  \"pauseFin\": \"14:30\",\n  \"heureLimiteArrivee\": \"14:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.4 Limite d arrivee apres la fin (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/LUNDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"18:30\",\n  \"pauseDebut\": \"12:30\",\n  \"pauseFin\": \"14:30\",\n  \"heureLimiteArrivee\": \"19:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.5 Journee plus courte que la tolerance de 15 min (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/SAMEDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"SUR_CONVOCATION\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"08:40\",\n  \"pauseDebut\": null,\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.6 Jour travaille sans heures (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('code HORAIRE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('HORAIRE_INVALIDE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/SAMEDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"TRAVAILLE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.7 Jour inconnu dans l URL (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/FERIE",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"SUR_CONVOCATION\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"13:30\",\n  \"pauseDebut\": null,\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.8 Samedi avec limite 10:30",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('limite 10:30', () => pm.expect(pm.response.json().donnees.limiteArriveeEffective).to.eql('10:30'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/SAMEDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"SUR_CONVOCATION\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"13:30\",\n  \"pauseDebut\": null,\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": \"10:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5.9 Samedi 10:31 -> ARRIVEE_REFUSEE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('statut ARRIVEE_REFUSEE', () => pm.expect(pm.response.json().donnees.statut).to.eql('ARRIVEE_REFUSEE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/simulation?date=2026-10-24&heure=10:31&type=ENTREE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Restauration des valeurs par defaut",
+      "item": [
+        {
+          "name": "6.1 SAMEDI par defaut",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres/horaires/SAMEDI",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"typeJour\": \"SUR_CONVOCATION\",\n  \"heureDebut\": \"08:30\",\n  \"heureFin\": \"13:30\",\n  \"pauseDebut\": null,\n  \"pauseFin\": null,\n  \"heureLimiteArrivee\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6.2 Tolerance 0 min",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/admin/parametres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"{{nomEntreprise}}\",\n  \"fuseauHoraire\": \"Africa/Douala\",\n  \"toleranceRetardMinutes\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

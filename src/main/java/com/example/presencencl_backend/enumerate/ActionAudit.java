@@ -23,5 +23,9 @@ public enum ActionAudit {
     ROLE_MODIFIE,
     COMPTE_DESACTIVE,
     COMPTE_REACTIVE,
-    PROFIL_MODIFIE
+    PROFIL_MODIFIE,
+
+    // --- Parametres de l'entreprise
+    PARAMETRES_MODIFIES,
+    HORAIRE_MODIFIE
 }

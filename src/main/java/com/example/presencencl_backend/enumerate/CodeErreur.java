@@ -49,7 +49,11 @@ public enum CodeErreur {
     DERNIER_ADMIN(HttpStatus.CONFLICT,
             "Impossible : ce compte est le dernier administrateur actif"),
     COMPTE_DEJA_DESACTIVE(HttpStatus.CONFLICT, "Ce compte est déjà désactivé"),
-    COMPTE_DEJA_ACTIF(HttpStatus.CONFLICT, "Ce compte est déjà actif");
+    COMPTE_DEJA_ACTIF(HttpStatus.CONFLICT, "Ce compte est déjà actif"),
+
+    // --- Parametres de l'entreprise
+    PARAMETRES_INVALIDES(HttpStatus.BAD_REQUEST, "Paramètres invalides"),
+    HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Horaire invalide");
 
     private final HttpStatus statut;
     private final String messageParDefaut;
