@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Service @RequiredArgsConstructor
+/** Émet et vérifie les QR temporaires utilisés comme preuve de présence à la borne. */
 public class BorneService {
     public static final String CLAIM_USAGE = "usage";
     public static final String USAGE_POINTAGE = "POINTAGE_QR";
@@ -20,6 +21,10 @@ public class BorneService {
     private final SecuriteProperties properties;
     private final AuditService audit;
 
+    /** Crée un jeton signé valable 45 secondes et journalise son émission.
+     * @param borneId compte de borne ayant demandé le QR
+     * @return jeton à afficher et ses instants d’émission et d’expiration
+     */
     public QrBorneResponse generer(UUID borneId) {
         Instant now = Instant.now();
         Instant expiry = now.plusSeconds(45);
@@ -32,6 +37,10 @@ public class BorneService {
         return new QrBorneResponse(token, now, expiry);
     }
 
+    /** Vérifie signature, expiration et usage du jeton avant un pointage.
+     * @param token contenu lu par l’application mobile
+     * @return identifiant unique du QR, utilisé pour empêcher sa réutilisation
+     */
     public String verifier(String token) {
         try {
             Jwt jwt = decoder.decode(token);

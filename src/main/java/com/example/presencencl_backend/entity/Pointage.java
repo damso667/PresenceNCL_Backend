@@ -18,6 +18,9 @@ import java.util.UUID;
         @UniqueConstraint(name = "ux_pointage_qr_employe", columnNames = {"utilisateur_id", "qr_jti"})
 }, indexes = @Index(name = "ix_pointage_utilisateur_date", columnList = "utilisateur_id,date_locale,horodatage"))
 @Getter @Setter @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par Pointage.
+ */
 public class Pointage {
     @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

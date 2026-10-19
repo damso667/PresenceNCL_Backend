@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/parametres")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations ParametresController de l’API.
+ */
 public class ParametresController {
 
     private final ParametresService parametresService;

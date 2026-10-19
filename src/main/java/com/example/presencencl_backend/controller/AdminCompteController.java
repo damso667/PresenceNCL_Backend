@@ -25,6 +25,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/admin/utilisateurs")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AdminCompteController de l’API.
+ */
 public class AdminCompteController {
 
     private final AdminCompteService adminCompteService;

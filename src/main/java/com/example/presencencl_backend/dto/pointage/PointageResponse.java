@@ -8,6 +8,10 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
 
+/**
+ * Composant du backend PresenceNCL chargé de PointageResponse.
+ */
+
 public record PointageResponse(UUID id, LocalDate date, Instant horodatage, LocalTime heureLocale,
                                TypePointage type, StatutHoraire statut, long minutes, String explication) {
     public static PointageResponse depuis(Pointage p) {

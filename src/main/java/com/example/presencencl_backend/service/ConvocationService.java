@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.UUID;
 
 @Service @RequiredArgsConstructor
+/**
+ * Service métier responsable de ConvocationService dans le traitement des présences.
+ */
 public class ConvocationService {
     private final ConvocationRepository convocations;
     private final UtilisateurRepository utilisateurs;

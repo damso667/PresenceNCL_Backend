@@ -5,6 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.UUID;
+/**
+ * Composant du backend PresenceNCL chargé de CorrectionPointageResponse.
+ */
 public record CorrectionPointageResponse(UUID id, UUID utilisateurId, LocalDate date, TypePointage type,
         UUID pointageCibleId, boolean cibleEstCorrection, LocalTime heureCorrigee, String motif, UUID adminId, Instant creeLe) {
     public static CorrectionPointageResponse depuis(CorrectionPointage c) {

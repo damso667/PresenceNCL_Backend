@@ -35,6 +35,13 @@ public class RegleHoraireService {
     private final ParametresService parametresService;
 
     @Transactional(readOnly = true)
+    /** Évalue un événement selon l’horaire configuré, la tolérance et la limite d’arrivée.
+     * Une arrivée après la limite est refusée; un départ tardif reste accepté et est évalué comme tel.
+     * @param date date locale du pointage
+     * @param heurePointage heure locale fournie par l’horloge serveur
+     * @param type arrivée ou départ
+     * @return statut, écart en minutes et explication destinés au calcul de présence
+     */
     public EvaluationHoraire evaluer(LocalDate date, LocalTime heurePointage, TypePointage type) {
         LocalTime heure = heurePointage.truncatedTo(ChronoUnit.MINUTES);
         JourSemaine jour = JourSemaine.depuis(date.getDayOfWeek());

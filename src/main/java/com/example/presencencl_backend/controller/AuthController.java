@@ -25,6 +25,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AuthController de l’API.
+ */
 public class AuthController {
 
     private final AuthService authService;

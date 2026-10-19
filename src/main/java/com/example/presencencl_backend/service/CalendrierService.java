@@ -15,6 +15,7 @@ import com.example.presencencl_backend.entity.PeriodeAbsence;
 import com.example.presencencl_backend.entity.Utilisateur;
 import com.example.presencencl_backend.enumerate.ActionAudit;
 import com.example.presencencl_backend.enumerate.NatureAbsence;
+import com.example.presencencl_backend.enumerate.OrigineJourFerie;
 import com.example.presencencl_backend.enumerate.OriginePeriodeAbsence;
 import com.example.presencencl_backend.enumerate.PeriodeJournee;
 import com.example.presencencl_backend.enumerate.StatutPeriodeAbsence;
@@ -240,9 +241,11 @@ public class CalendrierService {
         JourFerie jour = new JourFerie();
         jour.setDate(requete.date());
         jour.setLibelle(requete.libelle().trim());
+        jour.setOrigine(requete.origine() == null ? OrigineJourFerie.ENTREPRISE : requete.origine());
         jour.setActif(true);
         jourFerieRepository.save(jour);
-        auditService.enregistrer(ActionAudit.JOUR_FERIE_CREE, adminId, jour.getId(), jour.getDate() + " : " + jour.getLibelle());
+        auditService.enregistrer(ActionAudit.JOUR_FERIE_CREE, adminId, jour.getId(),
+                jour.getDate() + " : " + jour.getLibelle() + " (" + jour.getOrigine() + ")");
         return JourFerieResponse.depuis(jour);
     }
 
@@ -252,11 +255,15 @@ public class CalendrierService {
         if (!jour.getDate().equals(requete.date()) && jourFerieRepository.existsByDateAndIdNot(requete.date(), jourId)) {
             throw new ApiException(CodeErreur.JOUR_FERIE_DEJA_EXISTANT);
         }
-        String avant = jour.getDate() + " : " + jour.getLibelle();
+        String avant = jour.getDate() + " : " + jour.getLibelle() + " (" + jour.getOrigine() + ")";
         jour.setDate(requete.date());
         jour.setLibelle(requete.libelle().trim());
+        if (requete.origine() != null) {
+            jour.setOrigine(requete.origine());
+        }
+        // un jour officiel genere garde son code : deplace (ex : par decret), il ne sera pas recree a sa date d'origine
         auditService.enregistrer(ActionAudit.JOUR_FERIE_MODIFIE, adminId, jourId,
-                avant + " → " + jour.getDate() + " : " + jour.getLibelle());
+                avant + " → " + jour.getDate() + " : " + jour.getLibelle() + " (" + jour.getOrigine() + ")");
         return JourFerieResponse.depuis(jour);
     }
 
