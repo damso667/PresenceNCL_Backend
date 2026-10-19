@@ -29,6 +29,8 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
 
     boolean existsByRole(Role role);
 
+    List<Utilisateur> findByRoleOrderByNomAscPrenomAsc(Role role);
+
     boolean existsByAppareilIdAndIdNot(String appareilId, UUID id);
 
     /** Sérialise la création et l'approbation de périodes d'absence pour le même employé. */

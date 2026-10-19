@@ -11,4 +11,5 @@ public interface PointageRepository extends JpaRepository<Pointage, UUID> {
     List<Pointage> findByUtilisateurIdAndDateLocaleOrderByHorodatageAsc(UUID utilisateurId, LocalDate dateLocale);
     Optional<Pointage> findByRequestId(UUID requestId);
     boolean existsByUtilisateurIdAndQrJti(UUID utilisateurId, String qrJti);
+    Optional<Pointage> findByIdAndUtilisateurIdAndDateLocale(UUID id, UUID utilisateurId, LocalDate dateLocale);
 }

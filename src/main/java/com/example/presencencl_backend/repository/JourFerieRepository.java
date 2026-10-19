@@ -17,4 +17,5 @@ public interface JourFerieRepository extends JpaRepository<JourFerie, UUID> {
     boolean existsByDateAndIdNot(LocalDate date, UUID id);
 
     Optional<JourFerie> findByDate(LocalDate date);
+    Optional<JourFerie> findByDateAndActifTrue(LocalDate date);
 }

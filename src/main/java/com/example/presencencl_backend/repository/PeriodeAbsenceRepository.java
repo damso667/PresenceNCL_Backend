@@ -17,6 +17,12 @@ import java.util.UUID;
 
 public interface PeriodeAbsenceRepository extends JpaRepository<PeriodeAbsence, UUID> {
 
+    @Query("select p from PeriodeAbsence p where p.utilisateur.id = :uid and p.dateDebut <= :date " +
+            "and p.dateFin >= :date and p.statut = :statut order by p.creeLe desc")
+    List<PeriodeAbsence> pourUtilisateurEtDate(@Param("uid") UUID utilisateurId,
+                                               @Param("date") LocalDate date,
+                                               @Param("statut") StatutPeriodeAbsence statut);
+
     @Query("select p from PeriodeAbsence p join fetch p.utilisateur " +
             "where p.utilisateur.id = :uid order by p.dateDebut desc, p.creeLe desc")
     List<PeriodeAbsence> pourUtilisateur(@Param("uid") UUID utilisateurId);
