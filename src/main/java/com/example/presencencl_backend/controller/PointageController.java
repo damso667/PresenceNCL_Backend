@@ -15,6 +15,9 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController @RequestMapping("/api/pointages") @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations PointageController de l’API.
+ */
 public class PointageController {
     private final PointageService service;
     @PostMapping

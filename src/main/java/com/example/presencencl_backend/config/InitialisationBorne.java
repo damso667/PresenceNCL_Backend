@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Locale;
 
 @Slf4j @Component @RequiredArgsConstructor @Order(Ordered.LOWEST_PRECEDENCE)
+/**
+ * Configuration Spring dédiée à InitialisationBorne.
+ */
 public class InitialisationBorne implements ApplicationRunner {
     private final BootstrapProperties props;
     private final UtilisateurRepository utilisateurs;

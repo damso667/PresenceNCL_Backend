@@ -12,6 +12,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 @RestController @RequestMapping("/api/admin/convocations") @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AdminConvocationController de l’API.
+ */
 public class AdminConvocationController {
     private final ConvocationService service;
     @PostMapping public ResponseEntity<ApiResponse<ConvocationResponse>> creer(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ConvocationRequest req){

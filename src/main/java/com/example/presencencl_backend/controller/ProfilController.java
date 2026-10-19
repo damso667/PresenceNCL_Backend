@@ -23,6 +23,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/profil")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations ProfilController de l’API.
+ */
 public class ProfilController {
 
     private final EmployeService employeService;

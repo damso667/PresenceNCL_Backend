@@ -1,0 +1,396 @@
+{
+  "info": {
+    "name": "PresenceNCL - Jours feries officiels du Cameroun",
+    "description": "Executer dans l'ordre. Renseigner adminMdp. Les tests de generation utilisent l'annee 2099 pour ne pas toucher aux vraies annees ; la collection peut etre relancee.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@presencencl.local"
+    },
+    {
+      "key": "adminMdp",
+      "value": "COLLE_ICI_LE_MOT_DE_PASSE_ACTUEL_DE_L_ADMIN"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "assomption2099Id",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Connexion admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('adminToken', pm.response.json().donnees.accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/connexion",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"identifiant\": \"{{adminEmail}}\",\n  \"motDePasse\": \"{{adminMdp}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "2. Jours feries 2026 (generes au demarrage)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const officiels = pm.response.json().donnees.filter(j => j.origine === 'OFFICIEL' && j.automatique);",
+              "pm.test('8 jours officiels generes', () => pm.expect(officiels.length).to.eql(8));",
+              "pm.test('Vendredi saint 2026 = 3 avril', () => pm.expect(officiels.find(j => j.libelle === 'Vendredi saint').date).to.eql('2026-04-03'));",
+              "pm.test('Ascension 2026 = 14 mai', () => pm.expect(officiels.find(j => j.libelle === 'Ascension').date).to.eql('2026-05-14'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries?debut=2026-01-01&fin=2026-12-31"
+      }
+    },
+    {
+      "name": "3. Regenerer 2026 : rien n est recree",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('0 cree', () => pm.expect(pm.response.json().donnees.crees.length).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/generer?annee=2026"
+      }
+    },
+    {
+      "name": "4. Generer 2099",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const d = pm.response.json().donnees;",
+              "pm.test('8 jours traites (crees au 1er lancement, ignores ensuite)', () => pm.expect(d.crees.length + d.ignores.length).to.eql(8));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/generer?annee=2099"
+      }
+    },
+    {
+      "name": "5. Retrouver l Assomption 2099",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const j = pm.response.json().donnees[0];",
+              "pm.test('Assomption presente', () => pm.expect(j.libelle).to.eql('Assomption'));",
+              "pm.collectionVariables.set('assomption2099Id', j.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries?debut=2099-08-15&fin=2099-08-15"
+      }
+    },
+    {
+      "name": "6. L admin desactive l Assomption 2099",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('inactif', () => pm.expect(pm.response.json().donnees.actif).to.eql(false));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/{{assomption2099Id}}/desactiver"
+      }
+    },
+    {
+      "name": "7. Regenerer 2099 : l Assomption desactivee n est PAS recreee",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('0 cree', () => pm.expect(pm.response.json().donnees.crees.length).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/generer?annee=2099"
+      }
+    },
+    {
+      "name": "8. Toujours desactivee",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('reste inactive', () => pm.expect(pm.response.json().donnees[0].actif).to.eql(false));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries?debut=2099-08-15&fin=2099-08-15"
+      }
+    },
+    {
+      "name": "9. Reactiver l Assomption 2099",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/{{assomption2099Id}}/reactiver"
+      }
+    },
+    {
+      "name": "10. Annee hors limites (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "pm.test('PERIODE_INVALIDE', () => pm.expect(pm.response.json().code).to.eql('PERIODE_INVALIDE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries/generer?annee=1990"
+      }
+    },
+    {
+      "name": "11. Ajouter une fete musulmane OFFICIELLE (date annoncee par le gouvernement)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201, ou 409 si deja cree au lancement precedent', () => pm.expect([201, 409]).to.include(pm.response.code));",
+              "if (pm.response.code === 201) pm.test('OFFICIEL saisi a la main', () => { const d = pm.response.json().donnees; pm.expect(d.origine).to.eql('OFFICIEL'); pm.expect(d.automatique).to.eql(false); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2099-03-02\",\n  \"libelle\": \"Fin du Ramadan (Djouldé Soumaé)\",\n  \"origine\": \"OFFICIEL\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "12. Ajouter un jour propre a l entreprise (origine par defaut)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201, ou 409 si deja cree au lancement precedent', () => pm.expect([201, 409]).to.include(pm.response.code));",
+              "if (pm.response.code === 201) pm.test('ENTREPRISE par defaut', () => pm.expect(pm.response.json().donnees.origine).to.eql('ENTREPRISE'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2099-06-15\",\n  \"libelle\": \"Fête de l'entreprise\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "13. Meme date qu un jour existant (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+              "pm.test('JOUR_FERIE_DEJA_EXISTANT', () => pm.expect(pm.response.json().code).to.eql('JOUR_FERIE_DEJA_EXISTANT'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/admin/jours-feries",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"date\": \"2099-12-25\",\n  \"libelle\": \"Doublon de Noel\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

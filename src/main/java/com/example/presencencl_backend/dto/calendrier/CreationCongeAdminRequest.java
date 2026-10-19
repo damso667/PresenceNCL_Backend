@@ -7,6 +7,10 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Composant du backend PresenceNCL chargé de CreationCongeAdminRequest.
+ */
+
 public record CreationCongeAdminRequest(
         @NotNull UUID utilisateurId,
         @NotNull LocalDate dateDebut,

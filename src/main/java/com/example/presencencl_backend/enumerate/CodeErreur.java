@@ -82,7 +82,8 @@ public enum CodeErreur {
     CONVOCATION_DATE_INVALIDE(HttpStatus.BAD_REQUEST, "Une convocation ne peut être créée que pour un samedi travaillé"),
     CORRECTION_POINTAGE_INVALIDE(HttpStatus.BAD_REQUEST, "La correction de pointage est invalide"),
     CORRECTION_POINTAGE_INTROUVABLE(HttpStatus.NOT_FOUND, "Pointage introuvable pour cette correction"),
-    CORRECTION_MOTIF_REQUIS(HttpStatus.BAD_REQUEST, "Un motif est obligatoire pour corriger un pointage");
+    CORRECTION_MOTIF_REQUIS(HttpStatus.BAD_REQUEST, "Un motif est obligatoire pour corriger un pointage"),
+    FORMAT_RAPPORT_INVALIDE(HttpStatus.BAD_REQUEST, "Le format du rapport doit être PDF ou DOCX");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

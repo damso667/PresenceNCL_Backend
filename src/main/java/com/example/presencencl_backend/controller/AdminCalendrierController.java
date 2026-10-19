@@ -6,11 +6,13 @@ import com.example.presencencl_backend.dto.calendrier.AbsenceJustifieeRequest;
 import com.example.presencencl_backend.dto.calendrier.AnnulationPeriodeRequest;
 import com.example.presencencl_backend.dto.calendrier.CreationCongeAdminRequest;
 import com.example.presencencl_backend.dto.calendrier.DecisionCongeRequest;
+import com.example.presencencl_backend.dto.calendrier.GenerationJoursFeriesResponse;
 import com.example.presencencl_backend.dto.calendrier.JourFerieRequest;
 import com.example.presencencl_backend.dto.calendrier.JourFerieResponse;
 import com.example.presencencl_backend.dto.calendrier.PeriodeAbsenceResponse;
 import com.example.presencencl_backend.enumerate.StatutPeriodeAbsence;
 import com.example.presencencl_backend.service.CalendrierService;
+import com.example.presencencl_backend.service.JoursFeriesCamerounService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -36,9 +38,13 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AdminCalendrierController de l’API.
+ */
 public class AdminCalendrierController {
 
     private final CalendrierService calendrierService;
+    private final JoursFeriesCamerounService joursFeriesCamerounService;
 
     @GetMapping("/periodes-absence")
     public ResponseEntity<ApiResponse<PageResponse<PeriodeAbsenceResponse>>> rechercherPeriodes(
@@ -95,6 +101,18 @@ public class AdminCalendrierController {
             @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody JourFerieRequest requete) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok("Jour férié créé",
                 calendrierService.creerJourFerie(id(jwt), requete)));
+    }
+
+    /**
+     * Genere les jours feries officiels du Cameroun manquants pour une annee (sans toucher aux jours existants).
+     * Exemple : POST /api/admin/jours-feries/generer?annee=2027
+     */
+    @PostMapping("/jours-feries/generer")
+    public ResponseEntity<ApiResponse<GenerationJoursFeriesResponse>> genererJoursFeries(
+            @AuthenticationPrincipal Jwt jwt, @RequestParam int annee) {
+        GenerationJoursFeriesResponse resultat = joursFeriesCamerounService.generer(id(jwt), annee);
+        return ResponseEntity.ok(ApiResponse.ok(resultat.crees().size() + " jour(s) férié(s) officiel(s) créé(s) pour "
+                + annee, resultat));
     }
 
     @PutMapping("/jours-feries/{id}")

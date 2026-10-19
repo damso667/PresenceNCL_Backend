@@ -13,6 +13,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Dépôt Spring Data donnant accès aux données persistées par UtilisateurRepository.
+ */
+
 public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>, JpaSpecificationExecutor<Utilisateur> {
 
     Optional<Utilisateur> findByEmailIgnoreCase(String email);
@@ -30,6 +34,7 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
     boolean existsByRole(Role role);
 
     List<Utilisateur> findByRoleOrderByNomAscPrenomAsc(Role role);
+    List<Utilisateur> findByRoleAndActifTrueOrderByNomAscPrenomAsc(Role role);
 
     boolean existsByAppareilIdAndIdNot(String appareilId, UUID id);
 

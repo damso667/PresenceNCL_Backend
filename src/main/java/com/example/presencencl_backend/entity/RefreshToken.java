@@ -17,6 +17,9 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par RefreshToken.
+ */
 public class RefreshToken {
 
     @Id

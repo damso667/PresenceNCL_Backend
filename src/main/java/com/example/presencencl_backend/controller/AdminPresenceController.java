@@ -16,6 +16,9 @@ import java.util.UUID;
 
 /** Consultation et correction des synthèses de présence (ADMIN uniquement par SecurityConfig). */
 @RestController @RequestMapping("/api/admin/presences") @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AdminPresenceController de l’API.
+ */
 public class AdminPresenceController {
     private final PresenceService service;
 

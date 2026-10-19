@@ -15,6 +15,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Dépôt Spring Data donnant accès aux données persistées par PeriodeAbsenceRepository.
+ */
+
 public interface PeriodeAbsenceRepository extends JpaRepository<PeriodeAbsence, UUID> {
 
     @Query("select p from PeriodeAbsence p where p.utilisateur.id = :uid and p.dateDebut <= :date " +
@@ -22,6 +26,11 @@ public interface PeriodeAbsenceRepository extends JpaRepository<PeriodeAbsence, 
     List<PeriodeAbsence> pourUtilisateurEtDate(@Param("uid") UUID utilisateurId,
                                                @Param("date") LocalDate date,
                                                @Param("statut") StatutPeriodeAbsence statut);
+
+    @Query("select p from PeriodeAbsence p join fetch p.utilisateur where p.dateDebut <= :fin " +
+            "and p.dateFin >= :debut and p.statut = :statut order by p.dateDebut, p.creeLe")
+    List<PeriodeAbsence> approuveesDansPlage(@Param("debut") LocalDate debut, @Param("fin") LocalDate fin,
+                                             @Param("statut") StatutPeriodeAbsence statut);
 
     @Query("select p from PeriodeAbsence p join fetch p.utilisateur " +
             "where p.utilisateur.id = :uid order by p.dateDebut desc, p.creeLe desc")

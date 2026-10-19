@@ -1,7 +1,10 @@
 package com.example.presencencl_backend.entity;
 
+import com.example.presencencl_backend.enumerate.OrigineJourFerie;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -18,10 +21,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Jour férié de l'entreprise, saisi par l'administration (pas de calendrier annuel codé en dur). */
+/**
+ * Jour ferie : officiel au Cameroun (genere automatiquement chaque annee) ou propre a l'entreprise (saisi par l'admin).
+ * Un jour genere garde son code et son annee : s'il est deplace ou desactive par l'admin, il n'est jamais recree.
+ */
 @Entity
-@Table(name = "jour_ferie", uniqueConstraints =
-        @UniqueConstraint(name = "ux_jour_ferie_date", columnNames = "date_ferie"))
+@Table(name = "jour_ferie", uniqueConstraints = {
+        @UniqueConstraint(name = "ux_jour_ferie_date", columnNames = "date_ferie"),
+        @UniqueConstraint(name = "ux_jour_ferie_code_annee", columnNames = {"code", "annee"})
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,6 +48,18 @@ public class JourFerie {
     @Column(nullable = false)
     private boolean actif = true;
 
+    /** Nullable en base pour les lignes creees avant cette colonne (completees au demarrage). */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private OrigineJourFerie origine = OrigineJourFerie.ENTREPRISE;
+
+    /** Identifiant du jour officiel genere (ex : FETE_NATIONALE). Null pour une saisie manuelle. */
+    @Column(length = 40)
+    private String code;
+
+    /** Annee de generation, avec le code. Null pour une saisie manuelle. */
+    private Integer annee;
+
     @CreationTimestamp
     @Column(name = "cree_le", nullable = false, updatable = false)
     private Instant creeLe;
@@ -50,4 +70,8 @@ public class JourFerie {
 
     @Version
     private Long version;
+
+    public boolean estGenereAutomatiquement() {
+        return code != null;
+    }
 }

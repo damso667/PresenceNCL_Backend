@@ -13,6 +13,9 @@ import java.util.UUID;
 
 /** Consultation personnelle de la situation quotidienne calculée. */
 @RestController @RequestMapping("/api/presences") @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations PresenceController de l’API.
+ */
 public class PresenceController {
     private final PresenceService service;
 

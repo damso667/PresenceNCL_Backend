@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 @Service @RequiredArgsConstructor
+/** Orchestre le pointage QR d’un employé et la consultation de ses événements journaliers. */
 public class PointageService {
     private final PointageRepository repository;
     private final ConvocationRepository convocationRepository;
@@ -29,6 +30,12 @@ public class PointageService {
     private final RegleHoraireService regleHoraireService;
     private final AuditService auditService;
 
+    /** Valide le QR, applique les règles du jour et enregistre une arrivée ou un départ.
+     * La requête est idempotente via {@code requestId}; un QR ne peut servir qu’une fois par employé.
+     * @param employeId identifiant de l’employé authentifié
+     * @param request jeton QR et identifiant unique de la requête mobile
+     * @return pointage enregistré, ou résultat existant en cas de répétition idempotente
+     */
     @Transactional
     public PointageResponse pointer(UUID employeId, PointageRequest request) {
         String qrJti = borneService.verifier(request.qrToken());
@@ -73,6 +80,11 @@ public class PointageService {
         return PointageResponse.depuis(pointage);
     }
 
+    /** Retourne les pointages de l’employé pour la date demandée, ou aujourd’hui si elle est absente.
+     * @param employeId identifiant de l’employé
+     * @param date jour local demandé, éventuellement {@code null}
+     * @return événements classés chronologiquement
+     */
     @Transactional(readOnly = true)
     public List<PointageResponse> mesPointages(UUID employeId, java.time.LocalDate date) {
         var jour = date == null ? parametresService.maintenant().toLocalDate() : date;

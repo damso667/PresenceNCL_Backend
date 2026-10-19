@@ -15,6 +15,9 @@ import java.util.UUID;
         @Index(name="ix_correction_employe_date", columnList="utilisateur_id,date_locale,cree_le"),
         @Index(name="ix_correction_pointage_cible", columnList="pointage_cible_id,cree_le")})
 @Getter @Setter @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par CorrectionPointage.
+ */
 public class CorrectionPointage {
     @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="utilisateur_id", nullable=false)

@@ -12,6 +12,10 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Dépôt Spring Data donnant accès aux données persistées par RefreshTokenRepository.
+ */
+
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID> {
 
     /** Verrou en ecriture : deux rafraichissements simultanes du meme jeton ne peuvent pas passer tous les deux. */

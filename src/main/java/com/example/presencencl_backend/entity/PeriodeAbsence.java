@@ -36,6 +36,9 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par PeriodeAbsence.
+ */
 public class PeriodeAbsence {
 
     @Id

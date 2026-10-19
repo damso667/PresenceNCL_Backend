@@ -6,6 +6,10 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
+/**
+ * Composant du backend PresenceNCL chargé de PeriodeAbsenceRequest.
+ */
+
 public record PeriodeAbsenceRequest(
         @NotNull LocalDate dateDebut,
         @NotNull LocalDate dateFin,

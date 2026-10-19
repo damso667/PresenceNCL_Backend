@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController @RequestMapping("/api/borne") @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations BorneController de l’API.
+ */
 public class BorneController {
     private final BorneService service;
     @GetMapping("/qr")

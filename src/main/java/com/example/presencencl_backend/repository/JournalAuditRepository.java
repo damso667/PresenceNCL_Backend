@@ -7,6 +7,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.UUID;
 
+/**
+ * Dépôt Spring Data donnant accès aux données persistées par JournalAuditRepository.
+ */
+
 public interface JournalAuditRepository extends JpaRepository<JournalAudit, Long> {
 
     /** Historique des evenements concernant un utilisateur. */

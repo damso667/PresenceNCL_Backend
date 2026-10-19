@@ -10,6 +10,9 @@ import java.util.UUID;
 
 @Entity @Table(name="convocation", uniqueConstraints=@UniqueConstraint(name="ux_convocation_employe_date", columnNames={"utilisateur_id","date_travail"}))
 @Getter @Setter @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par Convocation.
+ */
 public class Convocation {
     @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="utilisateur_id", nullable=false) private Utilisateur utilisateur;

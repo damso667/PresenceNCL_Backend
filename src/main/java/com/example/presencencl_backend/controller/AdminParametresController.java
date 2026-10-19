@@ -35,6 +35,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/admin/parametres")
 @RequiredArgsConstructor
+/**
+ * Contrôleur REST exposant les opérations AdminParametresController de l’API.
+ */
 public class AdminParametresController {
 
     private final ParametresService parametresService;

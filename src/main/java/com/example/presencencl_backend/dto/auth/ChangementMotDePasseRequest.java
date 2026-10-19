@@ -3,6 +3,10 @@ package com.example.presencencl_backend.dto.auth;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+/**
+ * Composant du backend PresenceNCL chargé de ChangementMotDePasseRequest.
+ */
+
 public record ChangementMotDePasseRequest(
         @NotBlank(message = "Le mot de passe actuel est obligatoire")
         @Size(max = 72, message = "Mot de passe trop long")

@@ -24,6 +24,9 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par Utilisateur.
+ */
 public class Utilisateur {
 
     @Id

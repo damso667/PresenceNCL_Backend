@@ -24,17 +24,83 @@ public class PresenceService {
     private final PeriodeAbsenceRepository periodesAbsence;
     private final JourFerieRepository joursFeries;
     private final ConvocationRepository convocations;
+    private final HoraireJourRepository horaires;
     private final ParametresService parametres;
     private final RegleHoraireService reglesHoraires;
     private final AuditService audit;
 
     @Transactional(readOnly=true)
+    /** Calcule la synthèse journalière des employés pour l’administration, avec filtre de statut facultatif.
+     * @param date jour local; la date courante est utilisée si elle est absente
+     * @param filtre statut de présence à retenir, ou {@code null} pour tout afficher
+     * @return synthèses calculées à partir des pointages, horaires et absences connues
+     */
     public List<PresenceJourResponse> calculerPourAdmin(LocalDate date, StatutPresenceJournee filtre) {
         LocalDate jour = date == null ? parametres.maintenant().toLocalDate() : date;
-        return utilisateurs.findByRoleOrderByNomAscPrenomAsc(Role.EMPLOYE).stream()
-                .map(u -> calculer(u, jour))
-                .filter(p -> filtre == null || p.statut() == filtre)
-                .toList();
+        return calculerPourAdmin(jour, jour, null, filtre, true);
+    }
+
+    @Transactional(readOnly=true)
+    /** Produit les synthèses d’une période pour alimenter un rapport exportable.
+     * @param debut premier jour inclus
+     * @param fin dernier jour inclus
+     * @param utilisateurId limite facultative à un employé
+     * @param filtre limite facultative à un statut de présence
+     * @return lignes de rapport calculées pour la période
+     */
+    public List<PresenceJourResponse> rapportPourAdmin(LocalDate debut, LocalDate fin, UUID utilisateurId,
+                                                         StatutPresenceJournee filtre) {
+        return calculerPourAdmin(debut, fin, utilisateurId, filtre, false);
+    }
+
+    private List<PresenceJourResponse> calculerPourAdmin(LocalDate debut, LocalDate fin, UUID utilisateurId,
+                                                           StatutPresenceJournee filtre, boolean actifsSeulement) {
+        if (debut == null || fin == null || debut.isAfter(fin)
+                || java.time.temporal.ChronoUnit.DAYS.between(debut, fin) > 30)
+            throw new ApiException(CodeErreur.PERIODE_INVALIDE,
+                    "La période du rapport doit être valide et ne pas dépasser 31 jours");
+        List<Utilisateur> equipe = actifsSeulement
+                ? utilisateurs.findByRoleAndActifTrueOrderByNomAscPrenomAsc(Role.EMPLOYE)
+                : utilisateurs.findByRoleOrderByNomAscPrenomAsc(Role.EMPLOYE);
+        if (utilisateurId != null) equipe = equipe.stream().filter(u -> u.getId().equals(utilisateurId)).toList();
+        if (utilisateurId != null && equipe.isEmpty())
+            throw new ApiException(CodeErreur.UTILISATEUR_INTROUVABLE);
+
+        var maintenant = parametres.maintenant();
+        Map<JourEmploye, List<Pointage>> pointagesParJour = grouper(pointages.findByDateLocaleBetweenOrderByDateLocaleAscHorodatageAsc(debut, fin),
+                p -> new JourEmploye(p.getUtilisateur().getId(), p.getDateLocale()));
+        Map<JourEmploye, List<CorrectionPointage>> correctionsParJour = grouper(
+                corrections.findByDateLocaleBetweenOrderByDateLocaleAscCreeLeAsc(debut, fin),
+                c -> new JourEmploye(c.getUtilisateur().getId(), c.getDateLocale()));
+        Map<JourEmploye, List<PeriodeAbsence>> absencesParJour = new HashMap<>();
+        for (PeriodeAbsence p : periodesAbsence.approuveesDansPlage(debut, fin, StatutPeriodeAbsence.APPROUVEE)) {
+            LocalDate d = p.getDateDebut().isBefore(debut) ? debut : p.getDateDebut();
+            LocalDate stop = p.getDateFin().isAfter(fin) ? fin : p.getDateFin();
+            while (!d.isAfter(stop)) {
+                absencesParJour.computeIfAbsent(new JourEmploye(p.getUtilisateur().getId(), d), ignored -> new ArrayList<>()).add(p);
+                d = d.plusDays(1);
+            }
+        }
+        Map<LocalDate, JourFerie> feriesParJour = new HashMap<>();
+        joursFeries.findByActifTrueAndDateBetweenOrderByDateAsc(debut, fin).forEach(j -> feriesParJour.put(j.getDate(), j));
+        Set<JourEmploye> convocationsActives = new HashSet<>();
+        convocations.findByDateTravailBetweenAndActiveTrue(debut, fin).forEach(c ->
+                convocationsActives.add(new JourEmploye(c.getUtilisateur().getId(), c.getDateTravail())));
+        Map<JourSemaine, HoraireJour> horaireParJour = new EnumMap<>(JourSemaine.class);
+        horaires.findAll().forEach(h -> horaireParJour.put(h.getJour(), h));
+
+        List<PresenceJourResponse> resultat = new ArrayList<>();
+        for (LocalDate d = debut; !d.isAfter(fin); d = d.plusDays(1)) {
+            HoraireJour h = horaireParJour.get(JourSemaine.depuis(d.getDayOfWeek()));
+            for (Utilisateur u : equipe) {
+                JourEmploye cle = new JourEmploye(u.getId(), d);
+                PresenceJourResponse presence = calculer(u, d, maintenant, h,
+                        pointagesParJour.getOrDefault(cle, List.of()), correctionsParJour.getOrDefault(cle, List.of()),
+                        feriesParJour.get(d), absencesParJour.getOrDefault(cle, List.of()), convocationsActives.contains(cle));
+                if (filtre == null || presence.statut() == filtre) resultat.add(presence);
+            }
+        }
+        return resultat;
     }
 
     @Transactional(readOnly=true)
@@ -42,10 +108,23 @@ public class PresenceService {
         LocalDate jour = date == null ? parametres.maintenant().toLocalDate() : date;
         Utilisateur u = utilisateurs.findById(utilisateurId)
                 .orElseThrow(() -> new ApiException(CodeErreur.UTILISATEUR_INTROUVABLE));
-        return calculer(u, jour);
+        HoraireJour h = parametres.horaire(JourSemaine.depuis(jour.getDayOfWeek()));
+        return calculer(u, jour, parametres.maintenant(), h,
+                pointages.findByUtilisateurIdAndDateLocaleOrderByHorodatageAsc(utilisateurId, jour),
+                corrections.findByUtilisateurIdAndDateLocaleOrderByCreeLeAsc(utilisateurId, jour),
+                joursFeries.findByDateAndActifTrue(jour).orElse(null),
+                periodesAbsence.pourUtilisateurEtDate(utilisateurId, jour, StatutPeriodeAbsence.APPROUVEE),
+                horaireAttendu(h, convocations.existsByUtilisateurIdAndDateTravailAndActiveTrue(utilisateurId, jour)));
     }
 
     @Transactional
+    /** Ajoute une correction administrative historisée sans effacer le pointage d’origine.
+     * @param adminId administrateur à l’origine de la modification
+     * @param utilisateurId employé concerné
+     * @param date jour corrigé
+     * @param requete données corrigées et motif
+     * @return correction créée
+     */
     public CorrectionPointageResponse corriger(UUID adminId, UUID utilisateurId, LocalDate date,
                                                  CorrectionPointageRequest request) {
         if (request.motif() == null || request.motif().isBlank())
@@ -136,21 +215,17 @@ public class PresenceService {
                 .stream().map(CorrectionPointageResponse::depuis).toList();
     }
 
-    private PresenceJourResponse calculer(Utilisateur u, LocalDate date) {
-        var maintenant = parametres.maintenant();
-        JourSemaine semaine = JourSemaine.depuis(date.getDayOfWeek());
-        HoraireJour horaire = parametres.horaire(semaine);
-        List<Pointage> bruts = pointages.findByUtilisateurIdAndDateLocaleOrderByHorodatageAsc(u.getId(), date);
-        List<CorrectionPointage> changements = corrections.findByUtilisateurIdAndDateLocaleOrderByCreeLeAsc(u.getId(), date);
+    private PresenceJourResponse calculer(Utilisateur u, LocalDate date, java.time.ZonedDateTime maintenant,
+            HoraireJour horaire, List<Pointage> bruts, List<CorrectionPointage> changements,
+            JourFerie ferie, List<PeriodeAbsence> absences, boolean convoque) {
         List<Evenement> events = evenements(bruts, changements);
-        JourFerie ferie = joursFeries.findByDateAndActifTrue(date).orElse(null);
-        List<PeriodeAbsence> absences = periodesAbsence.pourUtilisateurEtDate(u.getId(), date, StatutPeriodeAbsence.APPROUVEE);
         PeriodeAbsence absence = absences.isEmpty() ? null : absences.get(0);
-        boolean convoque = horaire.getTypeJour() != TypeJour.SUR_CONVOCATION
-                || convocations.existsByUtilisateurIdAndDateTravailAndActiveTrue(u.getId(), date);
+        boolean desactivePourDate = !u.isActif() && u.getDesactiveLe() != null
+                && !date.isBefore(u.getDesactiveLe().atZone(parametres.fuseau()).toLocalDate());
         boolean absenceComplete = absence != null && absence.getPeriodeJournee() == PeriodeJournee.JOURNEE_COMPLETE;
         boolean travailAttendu = (horaire.getTypeJour() == TypeJour.TRAVAILLE
-                || (horaire.getTypeJour() == TypeJour.SUR_CONVOCATION && convoque)) && ferie == null && !absenceComplete;
+                || (horaire.getTypeJour() == TypeJour.SUR_CONVOCATION && convoque))
+                && ferie == null && !absenceComplete && !desactivePourDate;
         boolean presenceReelle = !events.isEmpty();
 
         StatutPresenceJournee statut;
@@ -158,6 +233,8 @@ public class PresenceService {
         boolean aVerifier = false;
         if (u.getDateEmbauche() != null && date.isBefore(u.getDateEmbauche())) {
             statut = StatutPresenceJournee.AVANT_EMBAUCHE;
+        } else if (desactivePourDate && !presenceReelle) {
+            statut = StatutPresenceJournee.COMPTE_DESACTIVE;
         } else if (presenceReelle) {
             Evenement entree = events.stream().filter(e -> e.type == TypePointage.ENTREE).findFirst().orElse(null);
             Evenement sortie = events.stream().filter(e -> e.type == TypePointage.SORTIE).findFirst().orElse(null);
@@ -171,7 +248,8 @@ public class PresenceService {
                 aVerifier = true;
             } else statut = StatutPresenceJournee.EN_COURS;
             if (ferie != null) contexte = "Pointage effectué un jour férié : " + ferie.getLibelle();
-            else if (absence != null) contexte = "Pointage effectué pendant une période d'absence approuvée";
+            else if (absence != null) contexte = "Pointage effectué pendant une période approuvée ("
+                    + absence.getNature() + " " + absence.getPeriodeJournee() + ")";
             else if (!travailAttendu) contexte = horaire.getTypeJour() == TypeJour.REPOS
                     ? "Pointage enregistré un jour de repos" : "Pointage enregistré sans convocation active";
         } else if (ferie != null) {
@@ -200,6 +278,7 @@ public class PresenceService {
                 ? Math.max(0, Duration.between(entree.heure, sortie.heure).toMinutes() - chevauchementPause(entree.heure, sortie.heure, horaire))
                 : -1;
         return new PresenceJourResponse(u.getId(), u.getNom(), u.getPrenom(), date, statut, travailAttendu, contexte,
+                absence == null ? null : absence.getNature(), absence == null ? null : absence.getPeriodeJournee(),
                 horaire.getHeureDebut(), horaire.getHeureFin(), horaire.limiteArriveeEffective(),
                 entree == null ? null : entree.heure, sortie == null ? null : sortie.heure,
                 entree == null ? 0 : entree.minutes, sortie == null ? 0 : sortie.minutes,
@@ -253,6 +332,19 @@ public class PresenceService {
         LocalTime finCommun = fin.isBefore(horaire.getPauseFin()) ? fin : horaire.getPauseFin();
         return debutCommun.isBefore(finCommun) ? Duration.between(debutCommun, finCommun).toMinutes() : 0;
     }
+
+    private static boolean horaireAttendu(HoraireJour horaire, boolean convoque) {
+        return horaire.getTypeJour() != TypeJour.SUR_CONVOCATION || convoque;
+    }
+
+    private static <T> Map<JourEmploye, List<T>> grouper(List<T> valeurs,
+            java.util.function.Function<T, JourEmploye> cle) {
+        Map<JourEmploye, List<T>> resultat = new HashMap<>();
+        for (T valeur : valeurs) resultat.computeIfAbsent(cle.apply(valeur), ignored -> new ArrayList<>()).add(valeur);
+        return resultat;
+    }
+
+    private record JourEmploye(UUID utilisateurId, LocalDate date) {}
 
     private record Evenement(UUID pointageId, TypePointage type, LocalTime heure,
                              StatutHoraire statut, long minutes, boolean corrige, boolean ajoute) {

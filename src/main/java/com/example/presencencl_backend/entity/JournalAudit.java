@@ -18,6 +18,9 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
+/**
+ * Entité JPA représentant les données persistées par JournalAudit.
+ */
 public class JournalAudit {
 
     @Id

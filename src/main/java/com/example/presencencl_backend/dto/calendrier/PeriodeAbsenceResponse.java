@@ -10,6 +10,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Composant du backend PresenceNCL chargé de PeriodeAbsenceResponse.
+ */
+
 public record PeriodeAbsenceResponse(
         UUID id,
         UUID utilisateurId,

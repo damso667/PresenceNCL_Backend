@@ -27,6 +27,9 @@ import java.util.Set;
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
+/**
+ * Configuration Spring dédiée à SecurityConfig.
+ */
 public class SecurityConfig {
 
     private static final Set<String> ROUTES_PUBLIQUES =
