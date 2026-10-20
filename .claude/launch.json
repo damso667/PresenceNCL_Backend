@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd /d C:\\Users\\nclun\\Documents\\PresenceNCL_Frontend\\mobile && npx ng serve --port 4200"],
+      "port": 4200
+    }
+  ]
+}

@@ -252,7 +252,7 @@ public class ExportRapportService {
             case ABSENCE_JUSTIFIEE -> "Absence justifiée"; case CONGE_PARTIEL -> "Congé partiel";
             case ABSENCE_JUSTIFIEE_PARTIELLE -> "Absence justifiée partielle";
             case ABSENCE_PARTIELLE -> "Absence partielle"; case JOUR_FERIE -> "Jour férié";
-            case REPOS -> "Repos"; case NON_CONVOQUE -> "Non convoqué"; case AVANT_EMBAUCHE -> "Avant embauche";
+            case REPOS -> "Repos"; case NON_CONVOQUE -> "Non convoqué"; case AVANT_EMBAUCHE -> "Pas encore en poste";
             case COMPTE_DESACTIVE -> "Compte désactivé";
         };
     }
