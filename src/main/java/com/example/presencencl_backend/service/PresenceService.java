@@ -223,15 +223,16 @@ public class PresenceService {
         boolean desactivePourDate = !u.isActif() && u.getDesactiveLe() != null
                 && !date.isBefore(u.getDesactiveLe().atZone(parametres.fuseau()).toLocalDate());
         boolean absenceComplete = absence != null && absence.getPeriodeJournee() == PeriodeJournee.JOURNEE_COMPLETE;
+        boolean presenceReelle = !events.isEmpty();
+        boolean avantDebutSuivi = avantDebutSuivi(u, date, horaire);
         boolean travailAttendu = (horaire.getTypeJour() == TypeJour.TRAVAILLE
                 || (horaire.getTypeJour() == TypeJour.SUR_CONVOCATION && convoque))
-                && ferie == null && !absenceComplete && !desactivePourDate;
-        boolean presenceReelle = !events.isEmpty();
+                && ferie == null && !absenceComplete && !desactivePourDate && !avantDebutSuivi;
 
         StatutPresenceJournee statut;
         String contexte = null;
         boolean aVerifier = false;
-        if (u.getDateEmbauche() != null && date.isBefore(u.getDateEmbauche())) {
+        if (avantDebutSuivi && !presenceReelle) {
             statut = StatutPresenceJournee.AVANT_EMBAUCHE;
         } else if (desactivePourDate && !presenceReelle) {
             statut = StatutPresenceJournee.COMPTE_DESACTIVE;
@@ -319,6 +320,21 @@ public class PresenceService {
 
     private EvaluationHoraire evaluerCorrection(LocalDate date, LocalTime heure, TypePointage type) {
         return reglesHoraires.evaluer(date, heure, type);
+    }
+
+    /**
+     * Le suivi commence à la plus tardive de la date d'embauche et de la création du compte :
+     * avant, l'employé ne pouvait pas pointer et ne doit pas être compté absent.
+     * Le jour de création n'est pas compté non plus si le compte a été créé après l'heure de début.
+     */
+    private boolean avantDebutSuivi(Utilisateur u, LocalDate date, HoraireJour horaire) {
+        if (u.getDateEmbauche() != null && date.isBefore(u.getDateEmbauche())) return true;
+        if (u.getCreeLe() == null) return false;
+        var creation = u.getCreeLe().atZone(parametres.fuseau());
+        LocalDate jourCreation = creation.toLocalDate();
+        if (date.isBefore(jourCreation)) return true;
+        return date.equals(jourCreation) && horaire.getHeureDebut() != null
+                && creation.toLocalTime().isAfter(horaire.getHeureDebut());
     }
 
     private static boolean jourClos(LocalDate date, java.time.ZonedDateTime maintenant, HoraireJour horaire) {
