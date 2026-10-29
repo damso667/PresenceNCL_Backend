@@ -19,15 +19,20 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
 
-    env:
-      DB_HOST: ${{ secrets.DB_HOST }}
-      DB_PORT: ${{ secrets.DB_PORT }}
-      DB_NAME: ${{ secrets.DB_NAME }}
-      DB_USER: ${{ secrets.DB_USER }}
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-      JWT_SECRET: ${{ secrets.JWT_SECRET }}
-      APP_ADMIN_EMAIL: ${{ secrets.APP_ADMIN_EMAIL }}
-      APP_ADMIN_PASSWORD: ${{ secrets.APP_ADMIN_PASSWORD }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: presencencl_test
+          POSTGRES_USER: presencencl_test
+          POSTGRES_PASSWORD: presencencl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U presencencl_test -d presencencl_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout code
@@ -42,35 +47,6 @@ jobs:
 
       - name: Make Maven wrapper executable
         run: chmod +x mvnw
-
-      - name: Debug PostgreSQL connectivity
-        env:
-          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
-        run: |
-          if [ -z "$DB_HOST" ] || [ -z "$DB_PORT" ] || \
-             [ -z "$DB_NAME" ] || [ -z "$DB_USER" ]; then
-            echo "::error::Database secrets are missing."
-            exit 1
-          fi
-
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client netcat-openbsd
-
-          echo "Checking PostgreSQL network connectivity..."
-          if ! nc -z -w 5 "$DB_HOST" "$DB_PORT"; then
-            echo "::error::PostgreSQL host or port is unreachable."
-            exit 1
-          fi
-
-          echo "Checking PostgreSQL authentication..."
-          if ! psql \
-            "host=$DB_HOST port=$DB_PORT dbname=$DB_NAME user=$DB_USER sslmode=require connect_timeout=10" \
-            -w -v ON_ERROR_STOP=1 -c 'SELECT 1;'; then
-            echo "::error::PostgreSQL connection failed."
-            exit 1
-          fi
-
-          echo "PostgreSQL connectivity: OK"
 
       - name: Build and run tests
         run: ./mvnw -B clean verify
