@@ -2,7 +2,7 @@ package com.example.presencencl_backend.service;
 
 import com.example.presencencl_backend.dto.parametres.EvaluationHoraire;
 import com.example.presencencl_backend.entity.HoraireJour;
-import com.example.presencencl_backend.entity.ParametresEntreprise;
+import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.enumerate.JourSemaine;
 import com.example.presencencl_backend.enumerate.StatutHoraire;
 import com.example.presencencl_backend.enumerate.TypeJour;
@@ -32,7 +32,7 @@ class RegleHoraireServiceTest {
 
     private final ParametresService parametresService = mock(ParametresService.class);
     private final RegleHoraireService service = new RegleHoraireService(parametresService);
-    private final ParametresEntreprise parametres = new ParametresEntreprise();
+    private final Entreprise parametres = new Entreprise();
 
     @BeforeEach
     void horairesParDefaut() {

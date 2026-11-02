@@ -6,8 +6,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,21 +19,26 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.UUID;
 
 /**
- * Horaire d'un jour de la semaine (7 lignes en base, creees au demarrage), commun a tous les employes.
+ * Horaire d'un jour de la semaine (7 lignes par entreprise, creees au demarrage), commun a tous ses employes.
  * Pour un jour de REPOS, toutes les heures sont nulles.
  */
 @Entity
-@Table(name = "horaire_jour")
+@Table(name = "horaire_jour", uniqueConstraints = @UniqueConstraint(
+        name = "ux_horaire_jour_entreprise_jour", columnNames = {"entreprise_id", "jour"}))
 @Getter
 @Setter
 @NoArgsConstructor
-public class HoraireJour {
+public class HoraireJour extends EntiteEntreprise {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
     @Enumerated(EnumType.STRING)
-    @Column(length = 10)
+    @Column(nullable = false, updatable = false, length = 10)
     private JourSemaine jour;
 
     @Enumerated(EnumType.STRING)

@@ -39,7 +39,7 @@ import java.util.UUID;
 /**
  * Entité JPA représentant les données persistées par PeriodeAbsence.
  */
-public class PeriodeAbsence {
+public class PeriodeAbsence extends EntiteEntreprise {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

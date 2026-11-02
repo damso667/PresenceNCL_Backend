@@ -32,7 +32,10 @@ public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthentic
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
-        Utilisateur utilisateur = utilisateurRepository.findById(lireId(jwt))
+        UUID utilisateurId = lireId(jwt);
+        // le jeton ne porte pas encore l'entreprise (module 2) : l'utilisateur est charge sans filtre,
+        // puis son entreprise devient l'entreprise courante de la requete
+        Utilisateur utilisateur = ContexteEntreprise.enModeRacine(() -> utilisateurRepository.findById(utilisateurId))
                 .orElseThrow(() -> new InvalidBearerTokenException("Utilisateur inconnu"));
 
         Number version = jwt.getClaim(JwtService.CLAIM_VERSION);
@@ -40,9 +43,10 @@ public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthentic
                 && version != null
                 && version.intValue() == utilisateur.getVersionJeton()
                 && appareilCoherent(jwt.getClaimAsString(JwtService.CLAIM_APPAREIL), utilisateur);
-        if (!sessionValide) {
+        if (!sessionValide || !entrepriseReelle(utilisateur.getEntrepriseId())) {
             throw new InvalidBearerTokenException("Session révoquée");
         }
+        ContexteEntreprise.definir(utilisateur.getEntrepriseId());
 
         List<GrantedAuthority> autorites = utilisateur.isDoitChangerMdp()
                 ? List.of(new SimpleGrantedAuthority(AUTORITE_MDP_A_CHANGER))
@@ -56,6 +60,16 @@ public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthentic
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new InvalidBearerTokenException("Sujet du jeton invalide");
         }
+    }
+
+    /**
+     * Defense en profondeur : un compte sans entreprise, ou rattache a une valeur reservee du contexte
+     * (FERME / RACINE), ne doit jamais ouvrir une session (RACINE leverait tout filtre d'entreprise).
+     */
+    static boolean entrepriseReelle(UUID entrepriseId) {
+        return entrepriseId != null
+                && !ContexteEntreprise.FERME.equals(entrepriseId)
+                && !ContexteEntreprise.estRacine(entrepriseId);
     }
 
     /** Un jeton emis pour un telephone n'est valable que si ce telephone est toujours lie au compte. */

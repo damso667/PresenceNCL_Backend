@@ -23,6 +23,12 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
 
     Optional<Utilisateur> findByMatriculeIgnoreCase(String matricule);
 
+    /** Connexion (mode racine) : le meme email peut exister dans plusieurs entreprises. */
+    List<Utilisateur> findAllByEmailIgnoreCase(String email);
+
+    /** Connexion (mode racine) : le meme matricule peut exister dans plusieurs entreprises. */
+    List<Utilisateur> findAllByMatriculeIgnoreCase(String matricule);
+
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByMatriculeIgnoreCase(String matricule);

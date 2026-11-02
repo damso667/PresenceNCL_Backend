@@ -1,5 +1,6 @@
 package com.example.presencencl_backend.controller;
 
+import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.dto.ApiResponse;
 import com.example.presencencl_backend.dto.auth.AuthResponse;
 import com.example.presencencl_backend.dto.auth.ChangementMotDePasseRequest;
@@ -34,7 +35,7 @@ public class AuthController {
 
     @PostMapping("/connexion")
     public ResponseEntity<ApiResponse<AuthResponse>> connexion(@Valid @RequestBody ConnexionRequest requete) {
-        AuthResponse reponse = authService.connecter(requete);
+        AuthResponse reponse = ContexteEntreprise.enModeRacine(() -> authService.connecter(requete));
         String message = reponse.doitChangerMotDePasse()
                 ? "Connexion réussie. Vous devez changer votre mot de passe"
                 : "Connexion réussie";
@@ -43,12 +44,16 @@ public class AuthController {
 
     @PostMapping("/rafraichir")
     public ResponseEntity<ApiResponse<AuthResponse>> rafraichir(@Valid @RequestBody RafraichirRequest requete) {
-        return ResponseEntity.ok(ApiResponse.ok("Session renouvelée", authService.rafraichir(requete)));
+        AuthResponse reponse = ContexteEntreprise.enModeRacine(() -> authService.rafraichir(requete));
+        return ResponseEntity.ok(ApiResponse.ok("Session renouvelée", reponse));
     }
 
     @PostMapping("/deconnexion")
     public ResponseEntity<ApiResponse<Void>> deconnexion(@Valid @RequestBody DeconnexionRequest requete) {
-        authService.deconnecter(requete.refreshToken());
+        ContexteEntreprise.enModeRacine(() -> {
+            authService.deconnecter(requete.refreshToken());
+            return null;
+        });
         return ResponseEntity.ok(ApiResponse.ok("Déconnexion réussie"));
     }
 

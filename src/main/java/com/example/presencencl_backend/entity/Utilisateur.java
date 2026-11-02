@@ -14,11 +14,13 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "utilisateur", uniqueConstraints = {
-        // l'email est enregistre en minuscules et le matricule en majuscules : l'unicite ignore donc la casse
-        @UniqueConstraint(name = "ux_utilisateur_email", columnNames = "email"),
+        // l'email est enregistre en minuscules et le matricule en majuscules : l'unicite ignore donc la casse.
+        // Unicite par entreprise : deux entreprises peuvent avoir un employe avec le meme email ou matricule.
+        @UniqueConstraint(name = "ux_utilisateur_entreprise_email", columnNames = {"entreprise_id", "email"}),
         // PostgreSQL autorise plusieurs NULL : le matricule reste optionnel
-        @UniqueConstraint(name = "ux_utilisateur_matricule", columnNames = "matricule"),
-        // un telephone ne peut etre lie qu'a un seul compte (empeche de pointer pour un collegue)
+        @UniqueConstraint(name = "ux_utilisateur_entreprise_matricule", columnNames = {"entreprise_id", "matricule"}),
+        // un telephone ne peut etre lie qu'a un seul compte, toutes entreprises confondues
+        // (empeche de pointer pour un collegue) : contrainte volontairement GLOBALE
         @UniqueConstraint(name = "ux_utilisateur_appareil", columnNames = "appareil_id")
 })
 @Getter
@@ -27,7 +29,7 @@ import java.util.UUID;
 /**
  * Entité JPA représentant les données persistées par Utilisateur.
  */
-public class Utilisateur {
+public class Utilisateur extends EntiteEntreprise {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

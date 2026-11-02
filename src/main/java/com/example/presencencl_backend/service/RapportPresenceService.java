@@ -6,7 +6,6 @@ import com.example.presencencl_backend.enumerate.StatutHoraire;
 import com.example.presencencl_backend.enumerate.StatutPresenceJournee;
 import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.enumerate.CodeErreur;
-import com.example.presencencl_backend.repository.ParametresEntrepriseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +19,7 @@ import java.util.List;
  */
 public class RapportPresenceService {
     private final PresenceService presenceService;
-    private final ParametresEntrepriseRepository parametresRepository;
+    private final EntrepriseService entrepriseService;
 
     @Transactional(readOnly=true)
     public RapportPresenceData preparer(LocalDate debut, LocalDate fin, java.util.UUID utilisateurId,
@@ -42,10 +41,9 @@ public class RapportPresenceService {
         int conges = (int) lignes.stream().filter(l -> l.natureAbsence() == com.example.presencencl_backend.enumerate.NatureAbsence.CONGE).count();
         int employes = (int) lignes.stream().map(PresenceJourResponse::utilisateurId).distinct().count();
         double taux = attendues == 0 ? 0.0 : Math.round((double) presentes / attendues * 1000.0) / 10.0;
-        var parametres = parametresRepository.findById(com.example.presencencl_backend.entity.ParametresEntreprise.ID_UNIQUE)
-                .orElseThrow(() -> new IllegalStateException("Paramètres entreprise manquants"));
-        return new RapportPresenceData(parametres.getNomEntreprise() == null || parametres.getNomEntreprise().isBlank()
-                ? "PresenceNCL" : parametres.getNomEntreprise(), parametres.getFuseauHoraire(), debut, fin,
+        var parametres = entrepriseService.courante();
+        return new RapportPresenceData(parametres.getNom() == null || parametres.getNom().isBlank()
+                ? "PresenceNCL" : parametres.getNom(), parametres.getFuseauHoraire(), debut, fin,
                 Instant.now(), employes, attendues, taux, presentes, absentes, retards, incomplets, conges, lignes);
     }
 
