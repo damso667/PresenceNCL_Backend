@@ -1,7 +1,10 @@
 package com.example.presencencl_backend.architecture;
 
 import com.example.presencencl_backend.config.GardeSchemaMonoEntreprise;
+import com.example.presencencl_backend.config.InitialisationEntreprise;
 import com.example.presencencl_backend.config.SynchronisationContraintesEnum;
+import com.example.presencencl_backend.repository.JournalAuditRepository;
+import com.example.presencencl_backend.service.AuditService;
 import com.example.presencencl_backend.entity.EntiteEntreprise;
 import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.entity.JournalAudit;
@@ -24,13 +27,24 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import javax.sql.DataSource;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,7 +62,34 @@ class ArchitectureMultiEntrepriseTest {
     /** Seules classes autorisees a parler SQL directement (hors filtre Hibernate). */
     private static final Set<Class<?>> ACCES_JDBC_AUTORISES = Set.of(SynchronisationContraintesEnum.class, GardeSchemaMonoEntreprise.class);
 
+    /** Seuls fichiers autorises a lever le filtre d'entreprise (en plus de ContexteEntreprise qui le definit). */
+    private static final Set<String> MODE_RACINE_AUTORISE = Set.of(
+            "ContexteEntreprise.java", "AuthController.java", "JwtUtilisateurConverter.java",
+            "InitialisationEntreprise.java");
+
+    /** Seules classes autorisees a appeler n'importe quelle methode du journal d'audit (ecriture, rattachement). */
+    private static final Set<Class<?>> JOURNAL_AUDIT_LIBRE = Set.of(AuditService.class, InitialisationEntreprise.class);
+
     private static List<Class<?>> classes;
+
+    /** Sources de src/main/java, commentaires retires (chemin relatif -> code). */
+    private static Map<String, String> sources;
+
+    @BeforeAll
+    static void lireLesSources() {
+        Path racine = Path.of("src", "main", "java");
+        assertThat(racine).as("le test doit s'executer depuis la racine du projet").isDirectory();
+        sources = new LinkedHashMap<>();
+        try (Stream<Path> fichiers = Files.walk(racine)) {
+            for (Path fichier : fichiers.filter(f -> f.toString().endsWith(".java")).sorted().toList()) {
+                sources.put(racine.relativize(fichier).toString().replace('\\', '/'),
+                        sansCommentaires(Files.readString(fichier, StandardCharsets.UTF_8)));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        assertThat(sources).as("la lecture doit trouver les sources de l'application").hasSizeGreaterThan(50);
+    }
 
     @BeforeAll
     static void scanner() {
@@ -169,7 +210,130 @@ class ArchitectureMultiEntrepriseTest {
                 .isEmpty();
     }
 
+    // ------------------------------------------------------------------ regles sur les sources (module 2)
+
+    @Test
+    void aucunAccesParReferenceSansLecture() {
+        // getReference / getOne / getById fabriquent un proxy sans requete : aucun filtre d'entreprise ne s'applique
+        List<String> interdits = List.of("getReferenceById(", "getReference(", ".getOne(", ".getById(");
+        List<String> fautives = new ArrayList<>();
+        sources.forEach((fichier, code) -> interdits.stream()
+                .filter(code::contains)
+                .forEach(motif -> fautives.add(fichier + " : " + motif)));
+        assertThat(fautives).as("Charger l'entité avec findById (filtré) au lieu d'une référence").isEmpty();
+    }
+
+    @Test
+    void leModeRacineEstLimiteALaListeBlanche() {
+        Set<String> utilisateurs = new TreeSet<>();
+        sources.forEach((fichier, code) -> {
+            if (code.contains("enModeRacine(")) {
+                utilisateurs.add(fichier.substring(fichier.lastIndexOf('/') + 1));
+            }
+        });
+        assertThat(utilisateurs).as("témoin : le mode racine est bien détecté").contains("AuthController.java");
+        assertThat(utilisateurs)
+                .as("enModeRacine lève tout filtre d'entreprise : réservé à l'authentification et à l'amorçage")
+                .isSubsetOf(MODE_RACINE_AUTORISE);
+    }
+
+    @Test
+    void leJournalDAuditNEstLuQueParEntreprise() {
+        List<String> fautives = new ArrayList<>();
+        int appelsVus = 0;
+        for (Class<?> classe : classes) {
+            for (Field champ : classe.getDeclaredFields()) {
+                if (champ.getType() != JournalAuditRepository.class || JOURNAL_AUDIT_LIBRE.contains(classe)) {
+                    continue;
+                }
+                String code = sourceDe(classe);
+                Matcher appel = Pattern.compile("\\b" + Pattern.quote(champ.getName()) + "\\s*\\.\\s*(\\w+)\\s*\\(")
+                        .matcher(code);
+                while (appel.find()) {
+                    appelsVus++;
+                    String methode = appel.group(1);
+                    if (!methode.equals("save") && !methode.startsWith("findByEntrepriseId")) {
+                        fautives.add(classe.getSimpleName() + " : " + champ.getName() + "." + methode);
+                    }
+                }
+            }
+        }
+        assertThat(appelsVus).as("témoin : l'historique d'EmployeService est bien détecté").isPositive();
+        assertThat(fautives)
+                .as("JournalAudit n'est pas filtré par Hibernate : n'utiliser que findByEntrepriseId… (ou passer par AuditService)")
+                .isEmpty();
+    }
+
+    @Test
+    void toutesLesMethodesDuJournalDAuditFiltrentLEntreprise() {
+        Pattern deriveeFiltree = Pattern.compile("^(find|count|exists|delete|read|get|query|search|stream)\\w*?ByEntrepriseId.*");
+        List<String> fautives = new ArrayList<>();
+        Method[] methodes = JournalAuditRepository.class.getDeclaredMethods();
+        assertThat(methodes).isNotEmpty();
+        for (Method methode : methodes) {
+            Query requete = methode.getAnnotation(Query.class);
+            boolean filtree = requete != null
+                    ? requete.value().contains("entrepriseId")
+                    : deriveeFiltree.matcher(methode.getName()).matches();
+            if (!filtree) {
+                fautives.add(nom(methode));
+            }
+        }
+        assertThat(fautives).as("Chaque méthode de JournalAuditRepository doit porter sur une entreprise").isEmpty();
+    }
+
     // ------------------------------------------------------------------ outils
+
+    private static String sourceDe(Class<?> classe) {
+        Class<?> principale = classe;
+        while (principale.getEnclosingClass() != null) {
+            principale = principale.getEnclosingClass();
+        }
+        String chemin = principale.getName().replace('.', '/') + ".java";
+        String code = sources.get(chemin);
+        assertThat(code).as("source introuvable : " + chemin).isNotNull();
+        return code;
+    }
+
+    /**
+     * Remplace commentaires par des espaces, en respectant chaines, caracteres et blocs de texte
+     * (« /api/admin/** » dans une chaine n'ouvre pas de commentaire).
+     */
+    static String sansCommentaires(String code) {
+        StringBuilder resultat = new StringBuilder(code.length());
+        int i = 0;
+        int n = code.length();
+        while (i < n) {
+            char c = code.charAt(i);
+            char suivant = i + 1 < n ? code.charAt(i + 1) : '\0';
+            if (c == '/' && suivant == '/') {
+                while (i < n && code.charAt(i) != '\n') {
+                    i++;
+                }
+            } else if (c == '/' && suivant == '*') {
+                int fin = code.indexOf("*/", i + 2);
+                i = fin < 0 ? n : fin + 2;
+                resultat.append(' ');
+            } else if (code.startsWith("\"\"\"", i)) {
+                int fin = code.indexOf("\"\"\"", i + 3);
+                int arret = fin < 0 ? n : fin + 3;
+                resultat.append(code, i, arret);
+                i = arret;
+            } else if (c == '"' || c == '\'') {
+                int j = i + 1;
+                while (j < n && code.charAt(j) != c && code.charAt(j) != '\n') {
+                    j += code.charAt(j) == '\\' ? 2 : 1;
+                }
+                int arret = Math.min(j + 1, n);
+                resultat.append(code, i, arret);
+                i = arret;
+            } else {
+                resultat.append(c);
+                i++;
+            }
+        }
+        return resultat.toString();
+    }
 
     private static List<Class<?>> repositories() {
         return classes.stream()

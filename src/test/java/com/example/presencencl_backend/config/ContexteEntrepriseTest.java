@@ -2,6 +2,7 @@ package com.example.presencencl_backend.config;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
 
@@ -21,6 +22,7 @@ class ContexteEntrepriseTest {
     @AfterEach
     void nettoyer() {
         ContexteEntreprise.vider();
+        TransactionSynchronizationManager.setActualTransactionActive(false);
     }
 
     @Test
@@ -110,6 +112,36 @@ class ContexteEntrepriseTest {
     void executerPourExigeUneEntreprise() {
         assertThatThrownBy(() -> ContexteEntreprise.executerPour(null, () -> null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void refuseDeChangerDEntrepriseDansUneTransactionOuverte() {
+        ContexteEntreprise.definir(A);
+        boolean[] executee = new boolean[1];
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThatThrownBy(() -> ContexteEntreprise.executerPour(B, () -> executee[0] = true))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Contexte d'entreprise modifié dans une transaction déjà ouverte");
+            assertThatThrownBy(() -> ContexteEntreprise.enModeRacine(() -> executee[0] = true))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Contexte d'entreprise modifié dans une transaction déjà ouverte");
+            // verifie avant de changer : le contexte n'a jamais bouge et l'action n'a pas ete lancee
+            assertThat(ContexteEntreprise.courante()).isEqualTo(A);
+            assertThat(executee[0]).isFalse();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+        assertThat(ContexteEntreprise.executerPour(B, ContexteEntreprise::courante)).isEqualTo(B);
+        assertThat(ContexteEntreprise.courante()).isEqualTo(A);
+    }
+
+    @Test
+    void seuleUneVraieEntrepriseEstReelle() {
+        assertThat(ContexteEntreprise.estEntrepriseReelle(A)).isTrue();
+        assertThat(ContexteEntreprise.estEntrepriseReelle(null)).isFalse();
+        assertThat(ContexteEntreprise.estEntrepriseReelle(ContexteEntreprise.FERME)).isFalse();
+        assertThat(ContexteEntreprise.estEntrepriseReelle(ContexteEntreprise.RACINE)).isFalse();
     }
 
     @Test

@@ -2,10 +2,13 @@ package com.example.presencencl_backend.isolation;
 
 import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.config.InitialisationParametres;
+import com.example.presencencl_backend.config.SecuriteProperties;
+import com.example.presencencl_backend.dto.employe.JournalAuditResponse;
 import com.example.presencencl_backend.dto.presence.PresenceJourResponse;
 import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.entity.JourFerie;
 import com.example.presencencl_backend.entity.Utilisateur;
+import com.example.presencencl_backend.enumerate.ActionAudit;
 import com.example.presencencl_backend.enumerate.JourSemaine;
 import com.example.presencencl_backend.enumerate.OrigineJourFerie;
 import com.example.presencencl_backend.enumerate.Role;
@@ -15,6 +18,9 @@ import com.example.presencencl_backend.repository.HoraireJourRepository;
 import com.example.presencencl_backend.repository.JourFerieRepository;
 import com.example.presencencl_backend.repository.UtilisateurRepository;
 import com.example.presencencl_backend.repository.UtilisateurSpecifications;
+import com.example.presencencl_backend.service.AuditService;
+import com.example.presencencl_backend.service.BorneService;
+import com.example.presencencl_backend.service.EmployeService;
 import com.example.presencencl_backend.service.JwtService;
 import com.example.presencencl_backend.service.MotDePasseService;
 import com.example.presencencl_backend.service.ParametresService;
@@ -32,12 +38,22 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -78,6 +94,13 @@ class IsolationEntreprisesTests {
     @Autowired private RapportPresenceService rapportPresenceService;
     @Autowired private MotDePasseService motDePasseService;
     @Autowired private JwtService jwtService;
+    @Autowired private JwtEncoder jwtEncoder;
+    @Autowired private JwtDecoder jwtDecoder;
+    @Autowired private SecuriteProperties securiteProperties;
+    @Autowired private BorneService borneService;
+    @Autowired private AuditService auditService;
+    @Autowired private EmployeService employeService;
+    @Autowired private JsonMapper jsonMapper;
     @Autowired private MockMvc mockMvc;
 
     private final String suffixe = UUID.randomUUID().toString().substring(0, 8).toLowerCase(Locale.ROOT);
@@ -125,6 +148,7 @@ class IsolationEntreprisesTests {
         for (UUID entreprise : entreprisesCreees) {
             jdbcTemplate.update("delete from refresh_token where utilisateur_id in "
                     + "(select id from utilisateur where entreprise_id = ?)", entreprise);
+            jdbcTemplate.update("delete from journal_audit where entreprise_id = ?", entreprise);
             for (String table : List.of("correction_pointage", "pointage", "convocation", "periode_absence",
                     "horaire_jour", "jour_ferie", "utilisateur")) {
                 jdbcTemplate.update("delete from " + table + " where entreprise_id = ?", entreprise);
@@ -310,6 +334,158 @@ class IsolationEntreprisesTests {
         assertThat(unique.getResponse().getStatus()).isEqualTo(200);
     }
 
+    // ------------------------------------------------------------------ module 2 : entreprise dans le jeton
+
+    @Test
+    void leJetonEmisContientLEntrepriseDeLUtilisateur() {
+        Jwt jwt = jwtDecoder.decode(jwtService.generer(adminA, null));
+        assertThat(jwt.getClaimAsString(JwtService.CLAIM_ENTREPRISE)).isEqualTo(entrepriseA.toString());
+    }
+
+    @Test
+    void unJetonQuiAnnonceAPourUnUtilisateurDeBEstRefuse() throws Exception {
+        MvcResult forge = mockMvc.perform(get("/api/auth/moi")
+                .header("Authorization", "Bearer " + jetonForge(employeB, entrepriseA))).andReturn();
+        assertThat(forge.getResponse().getStatus()).isEqualTo(401);
+        assertThat(forge.getResponse().getContentAsString()).contains("JETON_INVALIDE");
+
+        // temoin : le meme jeton avec la bonne entreprise est accepte
+        MvcResult temoin = mockMvc.perform(get("/api/auth/moi")
+                .header("Authorization", "Bearer " + jetonForge(employeB, entrepriseB))).andReturn();
+        assertThat(temoin.getResponse().getStatus()).isEqualTo(200);
+    }
+
+    // ------------------------------------------------------------------ module 2 : QR lie a l'entreprise
+
+    @Test
+    void unQrDeLEntrepriseANePeutPasServirAUnEmployeDeB() throws Exception {
+        String jetonEmployeB = "Bearer " + jwtService.generer(
+                pour(entrepriseB, () -> utilisateurRepository.findById(employeB)).orElseThrow(), null);
+
+        String qrDeA = pour(entrepriseA, () -> borneService.generer(UUID.randomUUID())).token();
+        MvcResult refuse = pointer(jetonEmployeB, qrDeA);
+        assertThat(refuse.getResponse().getStatus()).isEqualTo(400);
+        assertThat(refuse.getResponse().getContentAsString()).contains("QR_INVALIDE");
+        // le refus est journalise dans l'entreprise de l'employe (noRollbackFor)
+        Long refus = jdbcTemplate.queryForObject("select count(*) from journal_audit where action = 'POINTAGE_REFUSE' "
+                + "and cible_id = ? and entreprise_id = ?", Long.class, employeB, entrepriseB);
+        assertThat(refus).isPositive();
+
+        // temoin : un QR de B est accepte comme QR (le resultat depend du jour et de l'heure, jamais QR_INVALIDE)
+        String qrDeB = pour(entrepriseB, () -> borneService.generer(UUID.randomUUID())).token();
+        MvcResult temoin = pointer(jetonEmployeB, qrDeB);
+        assertThat(temoin.getResponse().getContentAsString()).doesNotContain("QR_INVALIDE");
+        assertThat(temoin.getResponse().getStatus()).isLessThan(500);
+    }
+
+    // ------------------------------------------------------------------ module 2 : entreprise suspendue
+
+    @Test
+    void uneEntrepriseSuspendueNePeutNiSeConnecterNiRafraichirNiAppelerLAPI() throws Exception {
+        UUID entrepriseC = creerEntreprise("ISOC" + suffixe, "Entreprise C " + suffixe);
+        String emailC = "employe-c-" + suffixe + "@iso.test";
+        String appareilC = "iso-appareil-" + UUID.randomUUID();
+        pour(entrepriseC, () -> creerUtilisateur(emailC, null, Role.EMPLOYE));
+
+        // session ouverte pendant que C est active
+        MvcResult connexion = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+                .content(connexion(emailC, MOT_DE_PASSE, appareilC))).andReturn();
+        assertThat(connexion.getResponse().getStatus()).isEqualTo(200);
+        JsonNode donnees = jsonMapper.readTree(connexion.getResponse().getContentAsString()).path("donnees");
+        String accessToken = donnees.path("accessToken").asString();
+        String refreshToken = donnees.path("refreshToken").asString();
+
+        jdbcTemplate.update("update entreprise set statut = 'SUSPENDUE' where id = ?", entrepriseC);
+
+        MvcResult bonMotDePasse = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+                .content(connexion(emailC, MOT_DE_PASSE, appareilC))).andReturn();
+        assertThat(bonMotDePasse.getResponse().getStatus()).isEqualTo(403);
+        assertThat(bonMotDePasse.getResponse().getContentAsString()).contains("ENTREPRISE_SUSPENDUE");
+
+        // sans identifiants valides, le statut de l'entreprise n'est pas revele
+        MvcResult mauvaisMotDePasse = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
+                .content(connexion(emailC, "MauvaisMotDePasse-9", appareilC))).andReturn();
+        assertThat(mauvaisMotDePasse.getResponse().getStatus()).isEqualTo(401);
+        assertThat(mauvaisMotDePasse.getResponse().getContentAsString())
+                .contains("IDENTIFIANTS_INVALIDES").doesNotContain("ENTREPRISE_SUSPENDUE");
+
+        MvcResult rafraichissement = rafraichir(refreshToken, appareilC);
+        assertThat(rafraichissement.getResponse().getStatus()).isEqualTo(403);
+        assertThat(rafraichissement.getResponse().getContentAsString()).contains("ENTREPRISE_SUSPENDUE");
+
+        MvcResult route = mockMvc.perform(get("/api/auth/moi").header("Authorization", "Bearer " + accessToken))
+                .andReturn();
+        assertThat(route.getResponse().getStatus()).isEqualTo(403);
+        assertThat(route.getResponse().getContentAsString()).contains("ENTREPRISE_SUSPENDUE");
+
+        // la suspension ne revoque pas la session : a la reactivation, le meme refresh token fonctionne
+        Long revoques = jdbcTemplate.queryForObject("select count(*) from refresh_token where revoque_le is not null "
+                + "and utilisateur_id in (select id from utilisateur where entreprise_id = ?)", Long.class, entrepriseC);
+        assertThat(revoques).isZero();
+        jdbcTemplate.update("update entreprise set statut = 'ACTIVE' where id = ?", entrepriseC);
+        assertThat(rafraichir(refreshToken, appareilC).getResponse().getStatus()).isEqualTo(200);
+
+        Long auditSansEntreprise = jdbcTemplate.queryForObject("select count(*) from journal_audit where cible_id in "
+                + "(select id from utilisateur where entreprise_id = ?) and (entreprise_id is null or entreprise_id <> ?)",
+                Long.class, entrepriseC, entrepriseC);
+        assertThat(auditSansEntreprise).as("l'audit de l'authentification porte l'entreprise de l'utilisateur").isZero();
+    }
+
+    // ------------------------------------------------------------------ module 2 : journal d'audit par entreprise
+
+    @Test
+    void lHistoriqueDUnEmployeDeANeMontreAucuneLigneDeB() {
+        String ligneA = "ligne-A-" + suffixe;
+        String ligneB = "ligne-B-" + suffixe;
+        pour(entrepriseA, () -> {
+            auditService.enregistrer(ActionAudit.PROFIL_MODIFIE, null, employeA, ligneA);
+            return null;
+        });
+        // meme cible, autre entreprise : ne doit jamais apparaitre dans l'historique de A
+        pour(entrepriseB, () -> {
+            auditService.enregistrer(ActionAudit.PROFIL_MODIFIE, null, employeA, ligneB);
+            return null;
+        });
+
+        assertThat(jdbcTemplate.queryForObject("select entreprise_id from journal_audit where details = ?",
+                UUID.class, ligneA)).isEqualTo(entrepriseA);
+        assertThat(jdbcTemplate.queryForObject("select entreprise_id from journal_audit where details = ?",
+                UUID.class, ligneB)).isEqualTo(entrepriseB);
+
+        List<String> details = pour(entrepriseA, () -> employeService.historique(employeA, 0, 100)).contenu().stream()
+                .map(JournalAuditResponse::details).toList();
+        assertThat(details).contains(ligneA).doesNotContain(ligneB);
+    }
+
+    private MvcResult pointer(String jeton, String qr) throws Exception {
+        return mockMvc.perform(post("/api/pointages").header("Authorization", jeton)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"qrToken\":\"" + qr + "\",\"requestId\":\"" + UUID.randomUUID() + "\"}")).andReturn();
+    }
+
+    private MvcResult rafraichir(String refreshToken, String appareilId) throws Exception {
+        return mockMvc.perform(post("/api/auth/rafraichir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"" + refreshToken + "\",\"appareilId\":\"" + appareilId + "\"}"))
+                .andReturn();
+    }
+
+    /** Jeton signe avec la vraie cle (bean JwtEncoder) mais dont le contenu est choisi par le test. */
+    private String jetonForge(UUID sujet, UUID entreprise) {
+        Instant maintenant = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(securiteProperties.jwtEmetteur())
+                .subject(sujet.toString())
+                .issuedAt(maintenant)
+                .expiresAt(maintenant.plusSeconds(300))
+                .id(UUID.randomUUID().toString())
+                .claim(JwtService.CLAIM_ROLE, Role.EMPLOYE.name())
+                .claim(JwtService.CLAIM_VERSION, 0)
+                .claim(JwtService.CLAIM_ENTREPRISE, entreprise.toString())
+                .build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .getTokenValue();
+    }
+
     // ------------------------------------------------------------------ jeu de donnees
 
     private <T> T pour(UUID entreprise, Supplier<T> action) {
@@ -364,5 +540,10 @@ class IsolationEntreprisesTests {
 
     private static String connexion(String identifiant) {
         return "{\"identifiant\":\"" + identifiant + "\",\"motDePasse\":\"" + MOT_DE_PASSE + "\"}";
+    }
+
+    private static String connexion(String identifiant, String motDePasse, String appareilId) {
+        return "{\"identifiant\":\"" + identifiant + "\",\"motDePasse\":\"" + motDePasse
+                + "\",\"appareilId\":\"" + appareilId + "\"}";
     }
 }
