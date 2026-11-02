@@ -1,7 +1,8 @@
 package com.example.presencencl_backend.config;
 
 import com.example.presencencl_backend.dto.calendrier.GenerationJoursFeriesResponse;
-import com.example.presencencl_backend.repository.JourFerieRepository;
+import com.example.presencencl_backend.entity.Entreprise;
+import com.example.presencencl_backend.service.EntrepriseService;
 import com.example.presencencl_backend.service.JoursFeriesCamerounService;
 import com.example.presencencl_backend.service.ParametresService;
 import lombok.RequiredArgsConstructor;
@@ -11,10 +12,13 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Optional;
 
 /**
- * Au demarrage : genere les jours feries officiels du Cameroun de l'annee en cours et de l'annee suivante.
+ * Au demarrage : genere, pour l'entreprise historique, les jours feries officiels du Cameroun de l'annee en cours
+ * et de l'annee suivante.
  * Sans effet sur les jours deja presents (l'admin garde la main : un jour desactive ou deplace n'est pas recree).
  * S'execute apres InitialisationParametres (il a besoin du fuseau horaire pour connaitre l'annee en cours).
  */
@@ -24,24 +28,27 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class InitialisationJoursFeries implements ApplicationRunner {
 
-    private final JourFerieRepository jourFerieRepository;
+    private final EntrepriseService entrepriseService;
     private final JoursFeriesCamerounService joursFeriesCamerounService;
     private final ParametresService parametresService;
+    private final TransactionTemplate transactionTemplate;
 
+    /** Pas de @Transactional ici : la session doit s'ouvrir APRES la pose du contexte d'entreprise. */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        int completees = jourFerieRepository.completerOrigineManquante();
-        if (completees > 0) {
-            log.info("{} jour(s) férié(s) existant(s) marqué(s) comme jours de l'entreprise", completees);
+        Optional<Entreprise> entreprise = entrepriseService.historique();
+        if (entreprise.isEmpty()) {
+            return;
         }
-
-        int anneeCourante = parametresService.maintenant().getYear();
-        for (int annee = anneeCourante; annee <= anneeCourante + 1; annee++) {
-            GenerationJoursFeriesResponse resultat = joursFeriesCamerounService.generer(null, annee);
-            if (!resultat.crees().isEmpty()) {
-                log.info("Jours fériés officiels {} créés : {}", annee, resultat.crees().size());
+        ContexteEntreprise.executerPour(entreprise.get().getId(), () -> transactionTemplate.execute(statut -> {
+            int anneeCourante = parametresService.maintenant().getYear();
+            for (int annee = anneeCourante; annee <= anneeCourante + 1; annee++) {
+                GenerationJoursFeriesResponse resultat = joursFeriesCamerounService.generer(null, annee);
+                if (!resultat.crees().isEmpty()) {
+                    log.info("Jours fériés officiels {} créés : {}", annee, resultat.crees().size());
+                }
             }
-        }
+            return null;
+        }));
     }
 }

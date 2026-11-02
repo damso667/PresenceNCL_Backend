@@ -27,13 +27,13 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "jour_ferie", uniqueConstraints = {
-        @UniqueConstraint(name = "ux_jour_ferie_date", columnNames = "date_ferie"),
-        @UniqueConstraint(name = "ux_jour_ferie_code_annee", columnNames = {"code", "annee"})
+        @UniqueConstraint(name = "ux_jour_ferie_entreprise_date", columnNames = {"entreprise_id", "date_ferie"}),
+        @UniqueConstraint(name = "ux_jour_ferie_entreprise_code_annee", columnNames = {"entreprise_id", "code", "annee"})
 })
 @Getter
 @Setter
 @NoArgsConstructor
-public class JourFerie {
+public class JourFerie extends EntiteEntreprise {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -48,7 +48,7 @@ public class JourFerie {
     @Column(nullable = false)
     private boolean actif = true;
 
-    /** Nullable en base pour les lignes creees avant cette colonne (completees au demarrage). */
+    /** Nullable en base (heritage de l'ancienne version) ; toujours renseignee par l'application. */
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private OrigineJourFerie origine = OrigineJourFerie.ENTREPRISE;

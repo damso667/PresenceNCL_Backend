@@ -14,11 +14,13 @@ import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.enumerate.CodeErreur;
 import com.example.presencencl_backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +31,7 @@ import java.util.UUID;
  * Les methodes qui comptent les echecs utilisent {@code noRollbackFor = ApiException.class} :
  * le compteur de tentatives et le journal d'audit doivent etre enregistres meme quand la requete est refusee.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -153,11 +156,22 @@ public class AuthService {
 
     // ------------------------------------------------------------------ interne
 
+    /**
+     * Appele en mode racine (toutes entreprises). Si l'identifiant existe dans plusieurs entreprises, on ne peut pas
+     * savoir quel compte est vise : la connexion est refusee comme un identifiant inconnu
+     * (le code entreprise a la connexion arrive au module 2).
+     */
     private Optional<Utilisateur> rechercher(String identifiant) {
         String valeur = identifiant.trim();
-        return valeur.contains("@")
-                ? utilisateurRepository.findByEmailIgnoreCase(valeur)
-                : utilisateurRepository.findByMatriculeIgnoreCase(valeur);
+        List<Utilisateur> trouves = valeur.contains("@")
+                ? utilisateurRepository.findAllByEmailIgnoreCase(valeur)
+                : utilisateurRepository.findAllByMatriculeIgnoreCase(valeur);
+        if (trouves.size() > 1) {
+            log.warn("Connexion refusée : identifiant présent dans {} entreprises (code entreprise requis)",
+                    trouves.size());
+            return Optional.empty();
+        }
+        return trouves.stream().findFirst();
     }
 
     private Utilisateur trouver(UUID utilisateurId) {

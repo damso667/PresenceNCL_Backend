@@ -21,7 +21,7 @@ import java.util.UUID;
 /**
  * Entité JPA représentant les données persistées par Pointage.
  */
-public class Pointage {
+public class Pointage extends EntiteEntreprise {
     @Id @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

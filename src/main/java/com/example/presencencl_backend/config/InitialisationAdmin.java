@@ -1,23 +1,26 @@
 package com.example.presencencl_backend.config;
 
+import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.enumerate.ActionAudit;
 import com.example.presencencl_backend.enumerate.Role;
 import com.example.presencencl_backend.entity.Utilisateur;
 import com.example.presencencl_backend.repository.UtilisateurRepository;
 import com.example.presencencl_backend.service.AuditService;
+import com.example.presencencl_backend.service.EntrepriseService;
 import com.example.presencencl_backend.service.MotDePasseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Locale;
+import java.util.Optional;
 
 /**
- * Cree le premier administrateur au demarrage si aucun n'existe (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD).
- * Une fois un admin present, ces variables sont ignorees.
+ * Cree le premier administrateur de l'entreprise historique au demarrage si elle n'en a aucun
+ * (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD). Une fois un admin present, ces variables sont ignorees.
  */
 @Slf4j
 @Component
@@ -28,10 +31,23 @@ public class InitialisationAdmin implements ApplicationRunner {
     private final UtilisateurRepository utilisateurRepository;
     private final MotDePasseService motDePasseService;
     private final AuditService auditService;
+    private final EntrepriseService entrepriseService;
+    private final TransactionTemplate transactionTemplate;
 
+    /** Pas de @Transactional ici : la session doit s'ouvrir APRES la pose du contexte d'entreprise. */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
+        Optional<Entreprise> entreprise = entrepriseService.historique();
+        if (entreprise.isEmpty()) {
+            return;
+        }
+        ContexteEntreprise.executerPour(entreprise.get().getId(), () -> transactionTemplate.execute(statut -> {
+            creerSiAbsent();
+            return null;
+        }));
+    }
+
+    private void creerSiAbsent() {
         if (utilisateurRepository.existsByRole(Role.ADMIN)) {
             return;
         }

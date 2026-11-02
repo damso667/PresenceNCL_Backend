@@ -5,14 +5,13 @@ import com.example.presencencl_backend.dto.parametres.ModificationHoraireRequest
 import com.example.presencencl_backend.dto.parametres.ModificationParametresRequest;
 import com.example.presencencl_backend.dto.parametres.ParametresResponse;
 import com.example.presencencl_backend.entity.HoraireJour;
-import com.example.presencencl_backend.entity.ParametresEntreprise;
+import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.enumerate.ActionAudit;
 import com.example.presencencl_backend.enumerate.CodeErreur;
 import com.example.presencencl_backend.enumerate.JourSemaine;
 import com.example.presencencl_backend.enumerate.TypeJour;
 import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.repository.HoraireJourRepository;
-import com.example.presencencl_backend.repository.ParametresEntrepriseRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,26 +29,26 @@ import java.util.function.Consumer;
 
 /**
  * Parametres de l'entreprise (fuseau, tolerance de retard) et horaires de la semaine, communs a tous les employes.
+ * Tout se rapporte a l'entreprise courante (ContexteEntreprise) : chaque entreprise a ses parametres et ses horaires.
  */
 @Service
 @RequiredArgsConstructor
 public class ParametresService {
 
-    private final ParametresEntrepriseRepository parametresRepository;
+    private final EntrepriseService entrepriseService;
     private final HoraireJourRepository horaireJourRepository;
     private final AuditService auditService;
 
     // ------------------------------------------------------------------ lecture (utilisee par les autres modules)
 
     @Transactional(readOnly = true)
-    public ParametresEntreprise parametres() {
-        return parametresRepository.findById(ParametresEntreprise.ID_UNIQUE)
-                .orElseThrow(() -> new IllegalStateException("Paramètres de l'entreprise non initialisés"));
+    public Entreprise parametres() {
+        return entrepriseService.courante();
     }
 
     @Transactional(readOnly = true)
     public HoraireJour horaire(JourSemaine jour) {
-        return horaireJourRepository.findById(jour)
+        return horaireJourRepository.findByJour(jour)
                 .orElseThrow(() -> new IllegalStateException("Horaire non initialisé pour " + jour));
     }
 
@@ -66,7 +65,7 @@ public class ParametresService {
 
     @Transactional(readOnly = true)
     public ParametresResponse consulter() {
-        ParametresEntreprise p = parametres();
+        Entreprise p = parametres();
         List<HoraireJourResponse> semaine = horaireJourRepository.findAll().stream()
                 .sorted(Comparator.comparing(HoraireJour::getJour))
                 .map(HoraireJourResponse::depuis)
@@ -78,7 +77,7 @@ public class ParametresService {
         ParametresResponse.Aujourdhui aujourdhui = new ParametresResponse.Aujourdhui(
                 maintenant.toLocalDate(), maintenant.toLocalTime().withSecond(0).withNano(0), jour, horaireDuJour);
 
-        return new ParametresResponse(p.getNomEntreprise(), p.getFuseauHoraire(), p.getToleranceRetardMinutes(),
+        return new ParametresResponse(p.getNom(), p.getFuseauHoraire(), p.getToleranceRetardMinutes(),
                 semaine, aujourdhui);
     }
 
@@ -106,10 +105,10 @@ public class ParametresService {
             throw new ApiException(CodeErreur.PARAMETRES_INVALIDES, String.join(" ; ", problemes));
         }
 
-        ParametresEntreprise p = parametres();
+        Entreprise p = parametres();
         List<String> changements = new ArrayList<>();
-        appliquer(changements, "nomEntreprise", p.getNomEntreprise(), Normalisation.texte(requete.nomEntreprise()),
-                p::setNomEntreprise);
+        appliquer(changements, "nomEntreprise", p.getNom(), Normalisation.texte(requete.nomEntreprise()),
+                p::setNom);
         appliquer(changements, "fuseauHoraire", p.getFuseauHoraire(), fuseau, p::setFuseauHoraire);
         appliquer(changements, "toleranceRetardMinutes", p.getToleranceRetardMinutes(),
                 requete.toleranceRetardMinutes(), p::setToleranceRetardMinutes);

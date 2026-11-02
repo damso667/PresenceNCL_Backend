@@ -13,7 +13,7 @@ import java.util.UUID;
 /**
  * Entité JPA représentant les données persistées par Convocation.
  */
-public class Convocation {
+public class Convocation extends EntiteEntreprise {
     @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="utilisateur_id", nullable=false) private Utilisateur utilisateur;
     @Column(name="date_travail", nullable=false) private LocalDate dateTravail;

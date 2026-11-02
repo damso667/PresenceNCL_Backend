@@ -1,11 +1,11 @@
 package com.example.presencencl_backend.config;
 
+import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.entity.HoraireJour;
-import com.example.presencencl_backend.entity.ParametresEntreprise;
 import com.example.presencencl_backend.enumerate.JourSemaine;
 import com.example.presencencl_backend.enumerate.TypeJour;
 import com.example.presencencl_backend.repository.HoraireJourRepository;
-import com.example.presencencl_backend.repository.ParametresEntrepriseRepository;
+import com.example.presencencl_backend.service.EntrepriseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -13,12 +13,14 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalTime;
+import java.util.Optional;
 
 /**
- * Cree les parametres et les horaires par defaut au premier demarrage.
+ * Cree les horaires par defaut de l'entreprise historique au premier demarrage
+ * (ses parametres generaux sont crees avec elle par InitialisationEntreprise).
  * Ne modifie jamais une valeur deja en base : les changements de l'admin sont conserves.
  * <pre>
  *  Lundi -> vendredi : TRAVAILLE        08:30 - 18:30, pause 12:30 - 14:30, arrivee refusee apres 14:30
@@ -28,36 +30,34 @@ import java.time.LocalTime;
  */
 @Slf4j
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 10) // juste apres SynchronisationContraintesEnum, avant InitialisationJoursFeries
+@Order(Ordered.HIGHEST_PRECEDENCE + 10) // apres InitialisationEntreprise, avant InitialisationJoursFeries
 @RequiredArgsConstructor
 public class InitialisationParametres implements ApplicationRunner {
 
-    private static final String FUSEAU_CAMEROUN = "Africa/Douala";
-
-    private final ParametresEntrepriseRepository parametresRepository;
+    private final EntrepriseService entrepriseService;
     private final HoraireJourRepository horaireJourRepository;
+    private final TransactionTemplate transactionTemplate;
 
+    /** Pas de @Transactional ici : la session doit s'ouvrir APRES la pose du contexte d'entreprise. */
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
-        if (!parametresRepository.existsById(ParametresEntreprise.ID_UNIQUE)) {
-            ParametresEntreprise p = new ParametresEntreprise();
-            p.setId(ParametresEntreprise.ID_UNIQUE);
-            p.setFuseauHoraire(FUSEAU_CAMEROUN);
-            p.setToleranceRetardMinutes(0);
-            parametresRepository.save(p);
-            log.info("Paramètres de l'entreprise initialisés (fuseau {}, tolérance 0 min)", FUSEAU_CAMEROUN);
+        Optional<Entreprise> entreprise = entrepriseService.historique();
+        if (entreprise.isEmpty()) {
+            return;
         }
-
-        for (JourSemaine jour : JourSemaine.values()) {
-            if (!horaireJourRepository.existsById(jour)) {
-                horaireJourRepository.save(horaireParDefaut(jour));
-                log.info("Horaire par défaut créé pour {}", jour);
+        ContexteEntreprise.executerPour(entreprise.get().getId(), () -> transactionTemplate.execute(statut -> {
+            for (JourSemaine jour : JourSemaine.values()) {
+                if (!horaireJourRepository.existsByJour(jour)) {
+                    horaireJourRepository.save(horaireParDefaut(jour));
+                    log.info("Horaire par défaut créé pour {}", jour);
+                }
             }
-        }
+            return null;
+        }));
     }
 
-    private static HoraireJour horaireParDefaut(JourSemaine jour) {
+    /** Horaires par defaut d'une nouvelle entreprise (reutilisables par la creation d'entreprise du module 3). */
+    public static HoraireJour horaireParDefaut(JourSemaine jour) {
         return switch (jour) {
             case SAMEDI -> {
                 HoraireJour h = new HoraireJour(jour, TypeJour.SUR_CONVOCATION);

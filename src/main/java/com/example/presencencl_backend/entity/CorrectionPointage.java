@@ -18,7 +18,7 @@ import java.util.UUID;
 /**
  * Entité JPA représentant les données persistées par CorrectionPointage.
  */
-public class CorrectionPointage {
+public class CorrectionPointage extends EntiteEntreprise {
     @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
     @ManyToOne(fetch=FetchType.LAZY, optional=false) @JoinColumn(name="utilisateur_id", nullable=false)
     private Utilisateur utilisateur;
