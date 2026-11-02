@@ -1,5 +1,6 @@
 package com.example.presencencl_backend.service;
 
+import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.dto.PageResponse;
 import com.example.presencencl_backend.dto.auth.UtilisateurResponse;
 import com.example.presencencl_backend.dto.employe.JournalAuditResponse;
@@ -81,7 +82,8 @@ public class EmployeService {
     public PageResponse<JournalAuditResponse> historique(UUID utilisateurId, int page, int taille) {
         trouver(utilisateurId);
         verifierPagination(page, taille);
-        Page<JournalAudit> entrees = journalAuditRepository.findByCibleId(utilisateurId,
+        Page<JournalAudit> entrees = journalAuditRepository.findByEntrepriseIdAndCibleId(
+                ContexteEntreprise.exiger(), utilisateurId,
                 PageRequest.of(page, taille, Sort.by(Sort.Direction.DESC, "horodatage", "id")));
 
         // noms des acteurs charges en une seule requete

@@ -12,6 +12,8 @@ import com.example.presencencl_backend.enumerate.Role;
 import com.example.presencencl_backend.entity.Utilisateur;
 import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.enumerate.CodeErreur;
+import com.example.presencencl_backend.enumerate.StatutEntreprise;
+import com.example.presencencl_backend.repository.EntrepriseRepository;
 import com.example.presencencl_backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +39,7 @@ import java.util.UUID;
 public class AuthService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final EntrepriseRepository entrepriseRepository;
     private final MotDePasseService motDePasseService;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
@@ -56,7 +59,8 @@ public class AuthService {
         if (utilisateur.estVerrouille(maintenant)) {
             // meme reponse qu'un mauvais mot de passe : on ne confirme pas l'existence du compte
             motDePasseService.simulerVerification(requete.motDePasse());
-            auditService.enregistrer(ActionAudit.CONNEXION_ECHOUEE, null, utilisateur.getId(), "Compte verrouillé");
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_ECHOUEE, null,
+                    utilisateur.getId(), "Compte verrouillé");
             throw new ApiException(CodeErreur.IDENTIFIANTS_INVALIDES);
         }
         if (!motDePasseService.correspond(requete.motDePasse(), utilisateur.getMotDePasse())) {
@@ -66,16 +70,23 @@ public class AuthService {
 
         utilisateur.reinitialiserTentatives();
         if (!utilisateur.isActif()) {
-            auditService.enregistrer(ActionAudit.CONNEXION_ECHOUEE, null, utilisateur.getId(), "Compte désactivé");
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_ECHOUEE, null,
+                    utilisateur.getId(), "Compte désactivé");
             throw new ApiException(CodeErreur.COMPTE_DESACTIVE);
+        }
+        // seulement apres des identifiants valides : le statut de l'entreprise n'est jamais revele sans eux
+        if (!entrepriseActive(utilisateur)) {
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_ECHOUEE, null,
+                    utilisateur.getId(), "Entreprise suspendue");
+            throw new ApiException(CodeErreur.ENTREPRISE_SUSPENDUE);
         }
 
         String appareilId = normaliser(requete.appareilId());
         verifierAppareil(utilisateur, appareilId, maintenant);
 
         utilisateur.setDerniereConnexion(maintenant);
-        auditService.enregistrer(ActionAudit.CONNEXION_REUSSIE, utilisateur.getId(), utilisateur.getId(),
-                appareilId == null ? "web" : "mobile");
+        auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_REUSSIE,
+                utilisateur.getId(), utilisateur.getId(), appareilId == null ? "web" : "mobile");
         return ouvrirSession(utilisateur, appareilId, UUID.randomUUID());
     }
 
@@ -93,8 +104,8 @@ public class AuthService {
 
         if (jeton.getUtiliseLe() != null || jeton.getRevoqueLe() != null) {
             refreshTokenService.revoquerFamille(jeton.getFamille());
-            auditService.enregistrer(ActionAudit.REUTILISATION_REFRESH_TOKEN, null, utilisateur.getId(),
-                    "Refresh token rejoué : session révoquée");
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.REUTILISATION_REFRESH_TOKEN,
+                    null, utilisateur.getId(), "Refresh token rejoué : session révoquée");
             throw new ApiException(CodeErreur.SESSION_INVALIDE);
         }
         if (!jeton.getExpireLe().isAfter(maintenant)) {
@@ -108,6 +119,12 @@ public class AuthService {
             refreshTokenService.revoquerFamille(jeton.getFamille());
             throw new ApiException(CodeErreur.SESSION_INVALIDE);
         }
+        // suspension temporaire : le jeton n'est ni consomme ni revoque, la session reprend a la reactivation
+        if (!entrepriseActive(utilisateur)) {
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_ECHOUEE, null,
+                    utilisateur.getId(), "Rafraîchissement refusé : entreprise suspendue");
+            throw new ApiException(CodeErreur.ENTREPRISE_SUSPENDUE);
+        }
 
         jeton.setUtiliseLe(maintenant);
         return ouvrirSession(utilisateur, appareilId, jeton.getFamille());
@@ -117,8 +134,10 @@ public class AuthService {
     public void deconnecter(String refreshToken) {
         refreshTokenService.trouverPourMiseAJour(refreshToken).ifPresent(jeton -> {
             refreshTokenService.revoquerFamille(jeton.getFamille());
-            UUID utilisateurId = jeton.getUtilisateur().getId();
-            auditService.enregistrer(ActionAudit.DECONNEXION, utilisateurId, utilisateurId, null);
+            Utilisateur utilisateur = jeton.getUtilisateur();
+            UUID utilisateurId = utilisateur.getId();
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.DECONNEXION,
+                    utilisateurId, utilisateurId, null);
         });
     }
 
@@ -144,7 +163,8 @@ public class AuthService {
         utilisateur.reinitialiserTentatives();
         utilisateur.invaliderSessions();
         refreshTokenService.revoquerTout(utilisateur.getId());
-        auditService.enregistrer(ActionAudit.MOT_DE_PASSE_MODIFIE, utilisateur.getId(), utilisateur.getId(), null);
+        auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.MOT_DE_PASSE_MODIFIE,
+                utilisateur.getId(), utilisateur.getId(), null);
 
         return ouvrirSession(utilisateur, normaliser(appareilId), UUID.randomUUID());
     }
@@ -174,6 +194,13 @@ public class AuthService {
         return trouves.stream().findFirst();
     }
 
+    /** Entreprise absente (impossible, cle etrangere) ou SUSPENDUE : refus, par prudence. */
+    private boolean entrepriseActive(Utilisateur utilisateur) {
+        return entrepriseRepository.findById(utilisateur.getEntrepriseId())
+                .map(e -> e.getStatut() == StatutEntreprise.ACTIVE)
+                .orElse(false);
+    }
+
     private Utilisateur trouver(UUID utilisateurId) {
         return utilisateurRepository.findById(utilisateurId)
                 .orElseThrow(() -> new ApiException(CodeErreur.UTILISATEUR_INTROUVABLE));
@@ -184,10 +211,12 @@ public class AuthService {
         if (utilisateur.getTentativesEchouees() >= props.maxTentativesEchouees()) {
             utilisateur.setTentativesEchouees(0);
             utilisateur.setVerrouilleJusquA(maintenant.plus(props.dureeVerrouillage()));
-            auditService.enregistrer(ActionAudit.COMPTE_VERROUILLE, null, utilisateur.getId(),
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.COMPTE_VERROUILLE,
+                    null, utilisateur.getId(),
                     "Verrouillé jusqu'à " + utilisateur.getVerrouilleJusquA());
         } else {
-            auditService.enregistrer(ActionAudit.CONNEXION_ECHOUEE, null, utilisateur.getId(),
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.CONNEXION_ECHOUEE,
+                    null, utilisateur.getId(),
                     "Mot de passe incorrect (" + utilisateur.getTentativesEchouees() + ")");
         }
     }
@@ -205,15 +234,18 @@ public class AuthService {
         }
         if (utilisateur.getAppareilId() == null) {
             if (utilisateurRepository.existsByAppareilIdAndIdNot(appareilId, utilisateur.getId())) {
-                auditService.enregistrer(ActionAudit.APPAREIL_REFUSE, null, utilisateur.getId(),
+                auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.APPAREIL_REFUSE,
+                        null, utilisateur.getId(),
                         "Appareil déjà associé à un autre compte");
                 throw new ApiException(CodeErreur.APPAREIL_DEJA_ASSOCIE);
             }
             utilisateur.setAppareilId(appareilId);
             utilisateur.setAppareilLieLe(maintenant);
-            auditService.enregistrer(ActionAudit.APPAREIL_LIE, utilisateur.getId(), utilisateur.getId(), null);
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.APPAREIL_LIE,
+                    utilisateur.getId(), utilisateur.getId(), null);
         } else if (!utilisateur.getAppareilId().equals(appareilId)) {
-            auditService.enregistrer(ActionAudit.APPAREIL_REFUSE, null, utilisateur.getId(), "Appareil non reconnu");
+            auditService.enregistrerPour(utilisateur.getEntrepriseId(), ActionAudit.APPAREIL_REFUSE, null,
+                    utilisateur.getId(), "Appareil non reconnu");
             throw new ApiException(CodeErreur.APPAREIL_NON_RECONNU);
         }
     }

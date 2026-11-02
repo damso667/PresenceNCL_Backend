@@ -26,6 +26,12 @@ public enum CodeErreur {
     MOT_DE_PASSE_A_CHANGER(HttpStatus.FORBIDDEN, "Vous devez changer votre mot de passe avant de continuer"),
     SESSION_INVALIDE(HttpStatus.UNAUTHORIZED, "Session invalide, veuillez vous reconnecter"),
     SESSION_EXPIREE(HttpStatus.UNAUTHORIZED, "Session expirée, veuillez vous reconnecter"),
+    ENTREPRISE_SUSPENDUE(HttpStatus.FORBIDDEN,
+            "L'accès de votre entreprise est suspendu. Contactez votre administrateur"),
+    TROP_DE_TENTATIVES(HttpStatus.TOO_MANY_REQUESTS,
+            "Trop de tentatives de connexion. Réessayez dans quelques minutes"),
+    CODE_ENTREPRISE_REQUIS(HttpStatus.BAD_REQUEST,
+            "Le code entreprise est obligatoire. Mettez à jour l'application puis saisissez le code fourni par votre entreprise"),
 
     // --- Appareil (telephone de l'employe)
     APPAREIL_REQUIS(HttpStatus.BAD_REQUEST, "L'identifiant de l'appareil est obligatoire pour un employé"),

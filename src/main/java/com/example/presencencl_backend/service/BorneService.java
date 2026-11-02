@@ -1,14 +1,20 @@
 package com.example.presencencl_backend.service;
 
+import com.example.presencencl_backend.config.CodecQrPointage;
+import com.example.presencencl_backend.config.ContexteEntreprise;
+import com.example.presencencl_backend.config.JwtConfig;
 import com.example.presencencl_backend.config.SecuriteProperties;
 import com.example.presencencl_backend.dto.pointage.QrBorneResponse;
 import com.example.presencencl_backend.enumerate.ActionAudit;
+import com.example.presencencl_backend.enumerate.CodeErreur;
+import com.example.presencencl_backend.exception.ApiException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service @RequiredArgsConstructor
@@ -16,40 +22,58 @@ import java.util.UUID;
 public class BorneService {
     public static final String CLAIM_USAGE = "usage";
     public static final String USAGE_POINTAGE = "POINTAGE_QR";
-    private final JwtEncoder encoder;
-    private final JwtDecoder decoder;
+    /** Entreprise de la borne qui a émis le QR : un QR n'est valable que pour les employés de cette entreprise. */
+    public static final String CLAIM_ENTREPRISE = "ent";
+    /** Compte de la borne qui a émis le QR. */
+    public static final String CLAIM_BORNE = "brn";
+    private final CodecQrPointage codec;
     private final SecuriteProperties properties;
     private final AuditService audit;
 
-    /** Crée un jeton signé valable 45 secondes et journalise son émission.
+    /** Contenu vérifié d'un QR de pointage. */
+    public record QrVerifie(String jti, UUID entrepriseId, UUID borneId) {}
+
+    /** Crée un jeton signé valable 45 secondes, lié à l'entreprise courante, et journalise son émission.
      * @param borneId compte de borne ayant demandé le QR
      * @return jeton à afficher et ses instants d’émission et d’expiration
      */
     public QrBorneResponse generer(UUID borneId) {
+        UUID entrepriseId = ContexteEntreprise.exiger();
         Instant now = Instant.now();
         Instant expiry = now.plusSeconds(45);
-        String token = encoder.encode(JwtEncoderParameters.from(
+        String token = codec.encodeur().encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(),
                 JwtClaimsSet.builder().issuer(properties.jwtEmetteur()).subject("borne")
+                        .audience(List.of(JwtConfig.AUDIENCE_QR))
                         .issuedAt(now).expiresAt(expiry).id(UUID.randomUUID().toString())
-                        .claim(CLAIM_USAGE, USAGE_POINTAGE).build())).getTokenValue();
+                        .claim(CLAIM_USAGE, USAGE_POINTAGE)
+                        .claim(CLAIM_ENTREPRISE, entrepriseId.toString())
+                        .claim(CLAIM_BORNE, borneId.toString()).build())).getTokenValue();
         audit.enregistrer(ActionAudit.QR_BORNE_EMIS, borneId, null, "validité 45 secondes");
         return new QrBorneResponse(token, now, expiry);
     }
 
-    /** Vérifie signature, expiration et usage du jeton avant un pointage.
+    /** Vérifie signature (clé des QR), audience, expiration, usage, entreprise et borne du jeton avant un pointage.
      * @param token contenu lu par l’application mobile
-     * @return identifiant unique du QR, utilisé pour empêcher sa réutilisation
+     * @return identifiant unique du QR (anti-réutilisation), entreprise et borne émettrices
      */
-    public String verifier(String token) {
+    public QrVerifie verifier(String token) {
         try {
-            Jwt jwt = decoder.decode(token);
+            Jwt jwt = codec.decodeur().decode(token);
             if (!USAGE_POINTAGE.equals(jwt.getClaimAsString(CLAIM_USAGE)) || jwt.getId() == null
                     || !"borne".equals(jwt.getSubject())) throw new JwtException("Usage QR incorrect");
-            return jwt.getId();
+            UUID entrepriseId = UUID.fromString(exiger(jwt, CLAIM_ENTREPRISE));
+            UUID borneId = UUID.fromString(exiger(jwt, CLAIM_BORNE));
+            if (!ContexteEntreprise.estEntrepriseReelle(entrepriseId)) throw new JwtException("Entreprise du QR invalide");
+            return new QrVerifie(jwt.getId(), entrepriseId, borneId);
         } catch (JwtException | IllegalArgumentException e) {
-            throw new com.example.presencencl_backend.exception.ApiException(
-                    com.example.presencencl_backend.enumerate.CodeErreur.QR_INVALIDE);
+            throw new ApiException(CodeErreur.QR_INVALIDE);
         }
+    }
+
+    private static String exiger(Jwt jwt, String claim) {
+        String valeur = jwt.getClaimAsString(claim);
+        if (valeur == null) throw new JwtException("Claim " + claim + " absent");
+        return valeur;
     }
 }

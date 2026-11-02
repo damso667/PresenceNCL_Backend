@@ -1,5 +1,7 @@
 package com.example.presencencl_backend.config;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -13,6 +15,8 @@ import java.util.function.Supplier;
  * <p>
  * Le contexte est vide au debut et a la fin de chaque requete HTTP ({@link FiltreContexteEntreprise}).
  * Les sessions Hibernate lisent l'entreprise a leur ouverture : poser le contexte AVANT d'ouvrir la transaction.
+ * {@link #executerPour} et {@link #enModeRacine} le verifient : appeles dans une transaction deja ouverte, ils
+ * echouent (la session deja ouverte garderait l'ancienne entreprise sans que l'appelant le sache).
  */
 public final class ContexteEntreprise {
 
@@ -21,6 +25,8 @@ public final class ContexteEntreprise {
 
     /** Sentinelle « toutes les entreprises » : Hibernate n'applique aucun filtre. */
     public static final UUID RACINE = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+
+    static final String MESSAGE_TRANSACTION_OUVERTE = "Contexte d'entreprise modifié dans une transaction déjà ouverte";
 
     private static final ThreadLocal<UUID> COURANTE = new ThreadLocal<>();
 
@@ -59,6 +65,11 @@ public final class ContexteEntreprise {
         return RACINE.equals(entrepriseId);
     }
 
+    /** Vraie entreprise : ni absente, ni une des sentinelles {@link #FERME} / {@link #RACINE}. */
+    public static boolean estEntrepriseReelle(UUID entrepriseId) {
+        return entrepriseId != null && !FERME.equals(entrepriseId) && !RACINE.equals(entrepriseId);
+    }
+
     /** Execute l'action pour une entreprise donnee puis restaure le contexte precedent (imbrication sure). */
     public static <T> T executerPour(UUID entrepriseId, Supplier<T> action) {
         Objects.requireNonNull(entrepriseId, "entrepriseId");
@@ -71,6 +82,10 @@ public final class ContexteEntreprise {
     }
 
     private static <T> T executer(UUID entrepriseId, Supplier<T> action) {
+        // verifie AVANT de toucher au contexte : la transaction ouverte resterait sur l'ancienne entreprise
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(MESSAGE_TRANSACTION_OUVERTE);
+        }
         UUID precedente = COURANTE.get();
         COURANTE.set(entrepriseId);
         try {

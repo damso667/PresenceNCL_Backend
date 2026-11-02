@@ -1,5 +1,6 @@
 package com.example.presencencl_backend.service;
 
+import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.dto.pointage.PointageRequest;
 import com.example.presencencl_backend.dto.pointage.PointageResponse;
 import com.example.presencencl_backend.dto.parametres.EvaluationHoraire;
@@ -32,13 +33,21 @@ public class PointageService {
 
     /** Valide le QR, applique les règles du jour et enregistre une arrivée ou un départ.
      * La requête est idempotente via {@code requestId}; un QR ne peut servir qu’une fois par employé.
+     * Un QR émis par la borne d’une autre entreprise est refusé avant toute lecture (idempotence comprise).
+     * {@code noRollbackFor} : le refus est journalisé ; aucune autre écriture n’a lieu avant un refus métier.
      * @param employeId identifiant de l’employé authentifié
      * @param request jeton QR et identifiant unique de la requête mobile
      * @return pointage enregistré, ou résultat existant en cas de répétition idempotente
      */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public PointageResponse pointer(UUID employeId, PointageRequest request) {
-        String qrJti = borneService.verifier(request.qrToken());
+        BorneService.QrVerifie qr = borneService.verifier(request.qrToken());
+        if (!qr.entrepriseId().equals(ContexteEntreprise.exiger())) {
+            auditService.enregistrer(ActionAudit.POINTAGE_REFUSE, employeId, employeId,
+                    "QR émis par une borne d'une autre entreprise");
+            throw new ApiException(CodeErreur.QR_INVALIDE);
+        }
+        String qrJti = qr.jti();
         Pointage dejaTraite = repository.findByRequestId(request.requestId()).orElse(null);
         if (dejaTraite != null) {
             if (dejaTraite.getUtilisateur().getId().equals(employeId) && dejaTraite.getQrJti().equals(qrJti))
