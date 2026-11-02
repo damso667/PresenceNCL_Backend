@@ -135,22 +135,60 @@ class IsolationEntreprisesTests {
         assertThat(restantes).as("seule l'entreprise historique doit rester").isEqualTo(1L);
     }
 
+    // ------------------------------------------------------------------ identifiants reserves (contrainte CHECK)
+
+    /**
+     * Copie de la ligne valide de l'entreprise historique : toutes les colonnes NOT NULL sont renseignees, seuls l'id
+     * et le code (unique) changent. Seule la contrainte CHECK sur l'id peut donc faire echouer l'insertion.
+     */
+    private static final String COPIE_DE_NCL = "insert into entreprise (id, code, nom, fuseau_horaire, "
+            + "tolerance_retard_minutes, statut, cree_le, modifie_le, version) "
+            + "select ?, ?, nom, fuseau_horaire, tolerance_retard_minutes, statut, cree_le, modifie_le, version "
+            + "from entreprise where code = 'NCL'";
+
     @Test
-    void lesIdentifiantsReservesSontInterditsEnBase() {
+    void laContrainteDesIdentifiantsReservesExiste() {
         Long contrainte = jdbcTemplate.queryForObject(
                 "select count(*) from pg_constraint where conname = 'ck_entreprise_id_non_reserve'", Long.class);
         assertThat(contrainte).isEqualTo(1L);
-        for (UUID reserve : List.of(ContexteEntreprise.FERME, ContexteEntreprise.RACINE)) {
-            try {
-                assertThatThrownBy(() -> jdbcTemplate.update("insert into entreprise (id, code, fuseau_horaire, "
-                                + "tolerance_retard_minutes, statut, cree_le) values (?, ?, 'Africa/Douala', 0, 'ACTIVE', now())",
-                        reserve, ("RES" + suffixe + reserve.toString().charAt(0)).toUpperCase(Locale.ROOT)))
-                        .isInstanceOf(DataIntegrityViolationException.class)
-                        .hasMessageContaining("ck_entreprise_id_non_reserve");
-            } finally {
-                jdbcTemplate.update("delete from entreprise where id = ?", reserve);
-            }
+    }
+
+    @Test
+    void uneCopieAvecUnIdentifiantNormalEstAcceptee() {
+        UUID normal = UUID.randomUUID();
+        try {
+            int inserees = jdbcTemplate.update(COPIE_DE_NCL, normal, codeDeTest("N"));
+            assertThat(inserees).as("témoin : la copie de NCL est une ligne valide").isEqualTo(1);
+        } finally {
+            jdbcTemplate.update("delete from entreprise where id = ?", normal);
         }
+    }
+
+    @Test
+    void lIdentifiantFermeEstInterditEnBase() {
+        verifierIdentifiantRefuse(ContexteEntreprise.FERME, codeDeTest("F"));
+    }
+
+    @Test
+    void lIdentifiantRacineEstInterditEnBase() {
+        verifierIdentifiantRefuse(ContexteEntreprise.RACINE, codeDeTest("R"));
+    }
+
+    private void verifierIdentifiantRefuse(UUID reserve, String code) {
+        try {
+            assertThatThrownBy(() -> jdbcTemplate.update(COPIE_DE_NCL, reserve, code))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_entreprise_id_non_reserve");
+        } finally {
+            jdbcTemplate.update("delete from entreprise where id = ?", reserve);
+        }
+        Long restantes = jdbcTemplate.queryForObject("select count(*) from entreprise where id = ?", Long.class, reserve);
+        assertThat(restantes).isZero();
+    }
+
+    /** Code unique (30 caracteres max) : RES + suffixe aleatoire + lettre du cas. */
+    private String codeDeTest(String cas) {
+        return ("RES" + suffixe + cas).toUpperCase(Locale.ROOT);
     }
 
     // ------------------------------------------------------------------ repositories
