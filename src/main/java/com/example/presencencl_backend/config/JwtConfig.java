@@ -35,6 +35,12 @@ public class JwtConfig {
     /** Libelle de derivation de la cle des QR (changer la version invalide tous les QR emis). */
     static final String DERIVATION_CLE_QR = "presencencl:qr-pointage:v1";
 
+    /** Audience obligatoire d'un jeton de la console du proprietaire de la plateforme. */
+    public static final String AUDIENCE_PLATEFORME = "presencencl-plateforme";
+
+    /** Libelle de derivation de la cle des jetons plateforme (changer la version invalide tous ces jetons). */
+    static final String DERIVATION_CLE_PLATEFORME = "presencencl:plateforme:v1";
+
     /** Tolerance d'horloge sur l'expiration d'un QR (un QR ne vit que 45 secondes). */
     static final Duration TOLERANCE_HORLOGE_QR = Duration.ofSeconds(5);
 
@@ -92,6 +98,25 @@ public class JwtConfig {
                 new JwtAudienceValidator(AUDIENCE_QR),
                 horodatage));
         return new CodecQrPointage(new NimbusJwtEncoder(new ImmutableSecret<>(cleQr)), decodeur);
+    }
+
+    /**
+     * Codec des jetons de la console plateforme : cle derivee, emetteur, audience {@value #AUDIENCE_PLATEFORME} et
+     * expiration obligatoires. Pas un bean JwtDecoder (voir {@link CodecJwtPlateforme}).
+     */
+    @Bean
+    public CodecJwtPlateforme codecJwtPlateforme(SecretKey cleJwt, SecuriteProperties props) {
+        SecretKey clePlateforme = deriver(cleJwt, DERIVATION_CLE_PLATEFORME);
+        NimbusJwtDecoder decodeur = NimbusJwtDecoder.withSecretKey(clePlateforme)
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+        JwtTimestampValidator horodatage = new JwtTimestampValidator();
+        horodatage.setAllowEmptyExpiryClaim(false);
+        decodeur.setJwtValidator(JwtValidators.createDefaultWithValidators(
+                new JwtIssuerValidator(props.jwtEmetteur()),
+                new JwtAudienceValidator(AUDIENCE_PLATEFORME),
+                horodatage));
+        return new CodecJwtPlateforme(new NimbusJwtEncoder(new ImmutableSecret<>(clePlateforme)), decodeur);
     }
 
     /** Cle derivee = HMAC-SHA256(cle, libelle) : 256 bits, impossible a relier a la cle d'origine sans le secret. */

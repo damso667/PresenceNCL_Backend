@@ -144,7 +144,7 @@ class AuthServiceTest {
                 Duration.ofMinutes(15), Duration.ofDays(30), Duration.ofHours(12), 5, Duration.ofMinutes(15),
                 List.of(), codeObligatoire);
         return new AuthService(utilisateurRepository, entrepriseRepository,
-                new BootstrapProperties(null, null, null, null, "ncl"), motDePasseService, jwtService,
+                new BootstrapProperties(null, null, null, null, "ncl", null, null), motDePasseService, jwtService,
                 refreshTokenService, auditService, props);
     }
 

@@ -89,7 +89,12 @@ public enum CodeErreur {
     CORRECTION_POINTAGE_INVALIDE(HttpStatus.BAD_REQUEST, "La correction de pointage est invalide"),
     CORRECTION_POINTAGE_INTROUVABLE(HttpStatus.NOT_FOUND, "Pointage introuvable pour cette correction"),
     CORRECTION_MOTIF_REQUIS(HttpStatus.BAD_REQUEST, "Un motif est obligatoire pour corriger un pointage"),
-    FORMAT_RAPPORT_INVALIDE(HttpStatus.BAD_REQUEST, "Le format du rapport doit être PDF ou DOCX");
+    FORMAT_RAPPORT_INVALIDE(HttpStatus.BAD_REQUEST, "Le format du rapport doit être PDF ou DOCX"),
+
+    // --- Console du proprietaire de la plateforme
+    ENTREPRISE_INTROUVABLE(HttpStatus.NOT_FOUND, "Entreprise introuvable"),
+    CODE_ENTREPRISE_DEJA_UTILISE(HttpStatus.CONFLICT, "Ce code entreprise est déjà utilisé"),
+    FUSEAU_HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Fuseau horaire inconnu (pour le Cameroun : Africa/Douala)");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

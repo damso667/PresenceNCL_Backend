@@ -31,7 +31,7 @@ class AuthControllerTest {
     private final AuthService authService = mock(AuthService.class);
     private final LimiteurConnexion limiteur = mock(LimiteurConnexion.class);
     private final AuthController controleur = new AuthController(authService, limiteur,
-            new BootstrapProperties(null, null, null, null, "NCL"));
+            new BootstrapProperties(null, null, null, null, "NCL", null, null));
     private final MockHttpServletRequest http = new MockHttpServletRequest();
 
     {

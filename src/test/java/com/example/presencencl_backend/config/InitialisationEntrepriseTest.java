@@ -28,7 +28,7 @@ class InitialisationEntrepriseTest {
 
     private final EntrepriseRepository repository = mock(EntrepriseRepository.class);
     private final TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
-    private final BootstrapProperties props = new BootstrapProperties(null, null, null, null, " ncl ");
+    private final BootstrapProperties props = new BootstrapProperties(null, null, null, null, " ncl ", null, null);
     private final InitialisationEntreprise initialisation =
             new InitialisationEntreprise(repository, props, transactionTemplate);
     private final UUID[] contexteDansLaTransaction = new UUID[1];
