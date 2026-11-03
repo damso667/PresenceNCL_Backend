@@ -2,7 +2,6 @@ package com.example.presencencl_backend.service;
 
 import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.dto.pointage.PointageRequest;
-import com.example.presencencl_backend.enumerate.ActionAudit;
 import com.example.presencencl_backend.enumerate.CodeErreur;
 import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.repository.ConvocationRepository;
@@ -13,18 +12,14 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 /**
- * Un QR emis par la borne d'une autre entreprise est refuse avant toute lecture (idempotence comprise)
- * et le refus est journalise (sans base de donnees, sans Spring).
+ * Defense en profondeur : meme si l'appelant oubliait la verification hors transaction, un QR d'une autre
+ * entreprise est refuse avant toute lecture (idempotence comprise). Sans base de donnees, sans Spring.
  */
 class PointageServiceTest {
 
@@ -35,12 +30,11 @@ class PointageServiceTest {
     private final PointageRepository pointageRepository = mock(PointageRepository.class);
     private final ConvocationRepository convocationRepository = mock(ConvocationRepository.class);
     private final UtilisateurRepository utilisateurRepository = mock(UtilisateurRepository.class);
-    private final BorneService borneService = mock(BorneService.class);
     private final ParametresService parametresService = mock(ParametresService.class);
     private final RegleHoraireService regleHoraireService = mock(RegleHoraireService.class);
     private final AuditService auditService = mock(AuditService.class);
     private final PointageService service = new PointageService(pointageRepository, convocationRepository,
-            utilisateurRepository, borneService, parametresService, regleHoraireService, auditService);
+            utilisateurRepository, parametresService, regleHoraireService, auditService);
 
     @AfterEach
     void nettoyer() {
@@ -49,16 +43,25 @@ class PointageServiceTest {
 
     @Test
     void qrDUneAutreEntrepriseEstRefuseAvantTouteLecture() {
-        when(borneService.verifier("qr-de-b"))
-                .thenReturn(new BorneService.QrVerifie("jti-b", ENTREPRISE_B, UUID.randomUUID()));
+        BorneService.QrVerifie qrDeB = new BorneService.QrVerifie("jti-b", ENTREPRISE_B, UUID.randomUUID());
         PointageRequest requete = new PointageRequest("qr-de-b", UUID.randomUUID());
 
-        assertThatThrownBy(() -> ContexteEntreprise.executerPour(ENTREPRISE_A, () -> service.pointer(EMPLOYE, requete)))
+        assertThatThrownBy(() -> ContexteEntreprise.executerPour(ENTREPRISE_A,
+                () -> service.pointer(EMPLOYE, qrDeB, requete)))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo(CodeErreur.QR_INVALIDE));
 
-        verify(auditService).enregistrer(eq(ActionAudit.POINTAGE_REFUSE), eq(EMPLOYE), eq(EMPLOYE), anyString());
         verifyNoInteractions(pointageRepository, convocationRepository, utilisateurRepository,
-                parametresService, regleHoraireService);
+                parametresService, regleHoraireService, auditService);
+    }
+
+    @Test
+    void sansQrVerifieAucunPointage() {
+        PointageRequest requete = new PointageRequest("qr", UUID.randomUUID());
+
+        assertThatThrownBy(() -> ContexteEntreprise.executerPour(ENTREPRISE_A,
+                () -> service.pointer(EMPLOYE, null, requete)))
+                .isInstanceOf(ApiException.class);
+        verifyNoInteractions(pointageRepository, utilisateurRepository);
     }
 }

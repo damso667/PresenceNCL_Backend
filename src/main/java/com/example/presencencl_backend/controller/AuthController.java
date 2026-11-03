@@ -1,5 +1,6 @@
 package com.example.presencencl_backend.controller;
 
+import com.example.presencencl_backend.config.BootstrapProperties;
 import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.dto.ApiResponse;
 import com.example.presencencl_backend.dto.auth.AuthResponse;
@@ -8,10 +9,15 @@ import com.example.presencencl_backend.dto.auth.ConnexionRequest;
 import com.example.presencencl_backend.dto.auth.DeconnexionRequest;
 import com.example.presencencl_backend.dto.auth.RafraichirRequest;
 import com.example.presencencl_backend.dto.auth.UtilisateurResponse;
+import com.example.presencencl_backend.enumerate.CodeErreur;
+import com.example.presencencl_backend.exception.ApiException;
 import com.example.presencencl_backend.service.AuthService;
 import com.example.presencencl_backend.service.JwtService;
+import com.example.presencencl_backend.service.LimiteurConnexion;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -23,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -32,10 +39,36 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService authService;
+    private final LimiteurConnexion limiteurConnexion;
+    private final BootstrapProperties bootstrapProperties;
 
+    /**
+     * La limitation est verifiee AVANT toute requete en base et tout calcul bcrypt ; seuls les refus
+     * IDENTIFIANTS_INVALIDES sont comptes. Un refus 429 n'est pas audite (il serait lui-meme un moyen de saturer
+     * le journal) : simple avertissement dans les logs.
+     */
     @PostMapping("/connexion")
-    public ResponseEntity<ApiResponse<AuthResponse>> connexion(@Valid @RequestBody ConnexionRequest requete) {
-        AuthResponse reponse = ContexteEntreprise.enModeRacine(() -> authService.connecter(requete));
+    public ResponseEntity<ApiResponse<AuthResponse>> connexion(@Valid @RequestBody ConnexionRequest requete,
+                                                               HttpServletRequest http) {
+        String adresseIp = http.getRemoteAddr();
+        // sans code = entreprise historique : un compte n'a qu'un seul compteur (id:NCL:<identifiant>)
+        String code = requete.codeEntrepriseNormalise() != null
+                ? requete.codeEntrepriseNormalise()
+                : bootstrapProperties.codeEntreprise();
+        if (limiteurConnexion.estBloque(adresseIp, code, requete.identifiant())) {
+            log.warn("Connexion refusée (trop d'échecs) depuis {}", adresseIp);
+            throw new ApiException(CodeErreur.TROP_DE_TENTATIVES);
+        }
+        AuthResponse reponse;
+        try {
+            reponse = ContexteEntreprise.enModeRacine(() -> authService.connecter(requete));
+        } catch (ApiException e) {
+            if (e.getCode() == CodeErreur.IDENTIFIANTS_INVALIDES) {
+                limiteurConnexion.enregistrerEchec(adresseIp, code, requete.identifiant());
+            }
+            throw e;
+        }
+        limiteurConnexion.enregistrerSucces(code, requete.identifiant());
         String message = reponse.doitChangerMotDePasse()
                 ? "Connexion réussie. Vous devez changer votre mot de passe"
                 : "Connexion réussie";

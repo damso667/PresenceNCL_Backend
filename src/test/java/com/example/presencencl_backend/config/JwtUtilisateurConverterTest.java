@@ -29,7 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Conversion d'un JWT en utilisateur authentifie : chargement dans l'entreprise du jeton, transition des jetons
+ * Conversion d'un JWT en utilisateur authentifie : chargement dans l'entreprise du jeton, refus des jetons
  * sans entreprise, refus des entreprises absentes, reservees ou suspendues (sans base de donnees, sans Spring).
  * Apres chaque refus, le contexte d'entreprise doit rester ferme.
  */
@@ -38,12 +38,10 @@ class JwtUtilisateurConverterTest {
     private static final UUID UTILISATEUR = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID ENTREPRISE = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID AUTRE_ENTREPRISE = UUID.fromString("55555555-5555-5555-5555-555555555555");
-    private static final Instant DEMARRAGE = Instant.parse("2026-11-02T10:00:00Z");
 
     private final UtilisateurRepository repository = mock(UtilisateurRepository.class);
     private final EntrepriseRepository entrepriseRepository = mock(EntrepriseRepository.class);
-    private final JwtUtilisateurConverter converter =
-            new JwtUtilisateurConverter(repository, entrepriseRepository, DEMARRAGE);
+    private final JwtUtilisateurConverter converter = new JwtUtilisateurConverter(repository, entrepriseRepository);
 
     @AfterEach
     void nettoyer() {
@@ -100,47 +98,33 @@ class JwtUtilisateurConverterTest {
         verify(repository, never()).findById(any());
     }
 
-    // ------------------------------------------------------------------ transition (jeton sans entreprise)
+    // ------------------------------------------------------------------ jeton sans entreprise (plus de transition)
 
     @Test
-    void jetonSansEntrepriseEmisAvantLeDemarrageEstChargeEnModeRacine() {
-        UUID[] contexteAuChargement = new UUID[1];
-        when(repository.findById(UTILISATEUR)).thenAnswer(appel -> {
-            contexteAuChargement[0] = ContexteEntreprise.courante();
-            return Optional.of(utilisateur(ENTREPRISE));
-        });
-        entrepriseActive(ENTREPRISE);
-
-        converter.convert(jwtSansEntreprise(DEMARRAGE.minusSeconds(60)));
-
-        assertThat(contexteAuChargement[0]).isEqualTo(ContexteEntreprise.RACINE);
-        assertThat(ContexteEntreprise.courante()).isEqualTo(ENTREPRISE);
-    }
-
-    @Test
-    void jetonSansEntrepriseEmisApresLeDemarrageEstRefuse() {
+    void unJetonSansEntrepriseEstToujoursRefuse() {
         when(repository.findById(UTILISATEUR)).thenReturn(Optional.of(utilisateur(ENTREPRISE)));
         entrepriseActive(ENTREPRISE);
 
-        verifierRefus(jwtSansEntreprise(DEMARRAGE), InvalidBearerTokenException.class);
-        verifierRefus(jwtSansEntreprise(DEMARRAGE.plusSeconds(1)), InvalidBearerTokenException.class);
+        // y compris un jeton ancien (emis avant le deploiement), qui etait tolere en 2a-1
+        verifierRefus(jwtSansEntreprise(Instant.parse("2020-01-01T00:00:00Z")), InvalidBearerTokenException.class);
+        verifierRefus(jwtSansEntreprise(Instant.now()), InvalidBearerTokenException.class);
         verifierRefus(jwtSansEntreprise(null), InvalidBearerTokenException.class);
         verify(repository, never()).findById(any());
     }
 
     @Test
     void refuseUnUtilisateurSansEntreprise() {
-        verifierRefusTransition(null);
+        verifierRefusCompte(null);
     }
 
     @Test
     void refuseLEntrepriseFermee() {
-        verifierRefusTransition(ContexteEntreprise.FERME);
+        verifierRefusCompte(ContexteEntreprise.FERME);
     }
 
     @Test
     void refuseLEntrepriseRacine() {
-        verifierRefusTransition(ContexteEntreprise.RACINE);
+        verifierRefusCompte(ContexteEntreprise.RACINE);
     }
 
     // ------------------------------------------------------------------ etat du compte et de l'entreprise
@@ -148,7 +132,7 @@ class JwtUtilisateurConverterTest {
     @Test
     void refuseUnUtilisateurInconnu() {
         when(repository.findById(UTILISATEUR)).thenReturn(Optional.empty());
-        verifierRefus(jwtSansEntreprise(DEMARRAGE.minusSeconds(60)), InvalidBearerTokenException.class);
+        verifierRefus(jwtAvecEntreprise(ENTREPRISE.toString()), InvalidBearerTokenException.class);
     }
 
     @Test
@@ -176,7 +160,6 @@ class JwtUtilisateurConverterTest {
                 .thenReturn(Optional.of(entreprise(ENTREPRISE, StatutEntreprise.SUSPENDUE)));
 
         verifierRefus(jwtAvecEntreprise(ENTREPRISE.toString()), EntrepriseSuspendueException.class);
-        verifierRefus(jwtSansEntreprise(DEMARRAGE.minusSeconds(60)), EntrepriseSuspendueException.class);
     }
 
     @Test
@@ -192,9 +175,10 @@ class JwtUtilisateurConverterTest {
 
     // ------------------------------------------------------------------ outils
 
-    private void verifierRefusTransition(UUID entrepriseId) {
+    /** Jeton d'une vraie entreprise, mais compte rattache a une valeur absente ou reservee : jamais de session. */
+    private void verifierRefusCompte(UUID entrepriseId) {
         when(repository.findById(UTILISATEUR)).thenReturn(Optional.of(utilisateur(entrepriseId)));
-        verifierRefus(jwtSansEntreprise(DEMARRAGE.minusSeconds(60)), InvalidBearerTokenException.class);
+        verifierRefus(jwtAvecEntreprise(ENTREPRISE.toString()), InvalidBearerTokenException.class);
         verify(entrepriseRepository, never()).findById(any());
     }
 
@@ -229,7 +213,7 @@ class JwtUtilisateurConverterTest {
         return Jwt.withTokenValue("jeton-de-test")
                 .header("alg", "HS256")
                 .subject(UTILISATEUR.toString())
-                .issuedAt(DEMARRAGE.plusSeconds(30))
+                .issuedAt(Instant.now())
                 .claim(JwtService.CLAIM_VERSION, 0)
                 .claim(JwtService.CLAIM_ENTREPRISE, entreprise)
                 .build();

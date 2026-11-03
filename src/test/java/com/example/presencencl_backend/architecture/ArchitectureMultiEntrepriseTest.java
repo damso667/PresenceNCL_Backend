@@ -1,10 +1,11 @@
 package com.example.presencencl_backend.architecture;
 
 import com.example.presencencl_backend.config.GardeSchemaMonoEntreprise;
-import com.example.presencencl_backend.config.InitialisationEntreprise;
 import com.example.presencencl_backend.config.SynchronisationContraintesEnum;
 import com.example.presencencl_backend.repository.JournalAuditRepository;
+import com.example.presencencl_backend.controller.PointageController;
 import com.example.presencencl_backend.service.AuditService;
+import com.example.presencencl_backend.service.BorneService;
 import com.example.presencencl_backend.entity.EntiteEntreprise;
 import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.entity.JournalAudit;
@@ -64,11 +65,16 @@ class ArchitectureMultiEntrepriseTest {
 
     /** Seuls fichiers autorises a lever le filtre d'entreprise (en plus de ContexteEntreprise qui le definit). */
     private static final Set<String> MODE_RACINE_AUTORISE = Set.of(
-            "ContexteEntreprise.java", "AuthController.java", "JwtUtilisateurConverter.java",
-            "InitialisationEntreprise.java");
+            "ContexteEntreprise.java", "AuthController.java", "InitialisationEntreprise.java");
 
-    /** Seules classes autorisees a appeler n'importe quelle methode du journal d'audit (ecriture, rattachement). */
-    private static final Set<Class<?>> JOURNAL_AUDIT_LIBRE = Set.of(AuditService.class, InitialisationEntreprise.class);
+    /** Seule classe autorisee a appeler n'importe quelle methode du journal d'audit. */
+    private static final Set<Class<?>> JOURNAL_AUDIT_LIBRE = Set.of(AuditService.class);
+
+    /**
+     * Seuls fichiers autorises a choisir l'entreprise d'une ligne d'audit (enregistrerPour) : l'authentification,
+     * executee en mode racine. Partout ailleurs, l'entreprise est celle du contexte (enregistrer).
+     */
+    private static final Set<String> AUDIT_ENTREPRISE_EXPLICITE = Set.of("AuditService.java", "AuthService.java");
 
     private static List<Class<?>> classes;
 
@@ -235,6 +241,41 @@ class ArchitectureMultiEntrepriseTest {
         assertThat(utilisateurs)
                 .as("enModeRacine lève tout filtre d'entreprise : réservé à l'authentification et à l'amorçage")
                 .isSubsetOf(MODE_RACINE_AUTORISE);
+    }
+
+    @Test
+    void lEntrepriseDUneLigneDAuditNEstChoisieQueParLAuthentification() {
+        Set<String> utilisateurs = new TreeSet<>();
+        sources.forEach((fichier, code) -> {
+            if (code.contains("enregistrerPour(")) {
+                utilisateurs.add(fichier.substring(fichier.lastIndexOf('/') + 1));
+            }
+        });
+        assertThat(utilisateurs).as("témoin : l'usage d'AuthService est bien détecté").contains("AuthService.java");
+        assertThat(utilisateurs)
+                .as("enregistrerPour écrit dans le journal d'une entreprise choisie : réservé à AuthService "
+                        + "(ailleurs, utiliser enregistrer, qui prend l'entreprise du contexte)")
+                .isSubsetOf(AUDIT_ENTREPRISE_EXPLICITE);
+    }
+
+    @Test
+    void aucuneTransactionImbriqueeNiVerificationDuQrDansUneTransaction() {
+        // REQUIRES_NEW tient deux connexions du pool (5) a la fois : quelques requetes simultanees bloqueraient l'appli
+        List<String> fautives = new ArrayList<>();
+        sources.forEach((fichier, code) -> {
+            if (code.contains("REQUIRES_NEW") || code.contains("NESTED")) {
+                fautives.add(fichier);
+            }
+        });
+        assertThat(fautives).as("Pas de transaction imbriquée : journaliser hors transaction").isEmpty();
+
+        // la verification du QR (et l'audit d'un refus) se fait hors transaction, avant celle du pointage
+        for (Class<?> classe : List.of(BorneService.class, PointageController.class, AuditService.class)) {
+            assertThat(estTransactionnel(classe)).as(classe.getSimpleName()).isFalse();
+            for (Method methode : classe.getDeclaredMethods()) {
+                assertThat(estTransactionnel(methode)).as(nom(methode)).isFalse();
+            }
+        }
     }
 
     @Test

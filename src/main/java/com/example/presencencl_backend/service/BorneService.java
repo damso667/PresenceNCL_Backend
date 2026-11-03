@@ -53,6 +53,23 @@ public class BorneService {
         return new QrBorneResponse(token, now, expiry);
     }
 
+    /** Vérifie le QR puis exige qu’il ait été émis par une borne de l’entreprise courante (celle de l’employé).
+     * À appeler HORS transaction (classe non transactionnelle) : le refus est journalisé par AuditService dans sa
+     * propre transaction courte, sans en suspendre une autre (pas de seconde connexion du pool tenue en parallèle).
+     * @param token contenu lu par l’application mobile
+     * @param employeId employé authentifié, tracé en cas de refus
+     * @return QR vérifié, appartenant à l’entreprise courante
+     */
+    public QrVerifie verifierPourEntrepriseCourante(String token, UUID employeId) {
+        QrVerifie qr = verifier(token);
+        if (!qr.entrepriseId().equals(ContexteEntreprise.exiger())) {
+            audit.enregistrer(ActionAudit.POINTAGE_REFUSE, employeId, employeId,
+                    "QR émis par une borne d'une autre entreprise");
+            throw new ApiException(CodeErreur.QR_INVALIDE);
+        }
+        return qr;
+    }
+
     /** Vérifie signature (clé des QR), audience, expiration, usage, entreprise et borne du jeton avant un pointage.
      * @param token contenu lu par l’application mobile
      * @return identifiant unique du QR (anti-réutilisation), entreprise et borne émettrices
