@@ -6,6 +6,7 @@ import com.example.presencencl_backend.repository.JournalAuditRepository;
 import com.example.presencencl_backend.controller.PointageController;
 import com.example.presencencl_backend.service.AuditService;
 import com.example.presencencl_backend.service.BorneService;
+import com.example.presencencl_backend.entity.ComptePlateforme;
 import com.example.presencencl_backend.entity.EntiteEntreprise;
 import com.example.presencencl_backend.entity.Entreprise;
 import com.example.presencencl_backend.entity.JournalAudit;
@@ -57,8 +58,10 @@ class ArchitectureMultiEntrepriseTest {
 
     private static final String PAQUET = "com.example.presencencl_backend";
 
-    /** Seules entites sans entreprise : la table des entreprises et les donnees d'authentification / audit global. */
-    private static final Set<Class<?>> ENTITES_HORS_ENTREPRISE = Set.of(Entreprise.class, RefreshToken.class, JournalAudit.class);
+    /** Seules entites sans entreprise : la table des entreprises, les donnees d'authentification / audit global et
+     *  le compte du proprietaire de la plateforme (console, hors de toute entreprise). */
+    private static final Set<Class<?>> ENTITES_HORS_ENTREPRISE =
+            Set.of(Entreprise.class, RefreshToken.class, JournalAudit.class, ComptePlateforme.class);
 
     /** Seules classes autorisees a parler SQL directement (hors filtre Hibernate). */
     private static final Set<Class<?>> ACCES_JDBC_AUTORISES = Set.of(SynchronisationContraintesEnum.class, GardeSchemaMonoEntreprise.class);

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,6 +44,13 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
     List<Utilisateur> findByRoleAndActifTrueOrderByNomAscPrenomAsc(Role role);
 
     boolean existsByAppareilIdAndIdNot(String appareilId, UUID id);
+
+    /** Console plateforme : comptes actifs d'un role dans l'entreprise courante (filtre @TenantId). */
+    long countByRoleAndActifTrue(Role role);
+
+    /** Console plateforme : derniere connexion d'un compte de l'entreprise courante (filtre @TenantId). */
+    @Query("select max(u.derniereConnexion) from Utilisateur u")
+    Optional<Instant> derniereConnexion();
 
     /** Sérialise la création et l'approbation de périodes d'absence pour le même employé. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
