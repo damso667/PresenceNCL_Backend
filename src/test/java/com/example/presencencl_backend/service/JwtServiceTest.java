@@ -26,7 +26,7 @@ class JwtServiceTest {
 
     static final SecuriteProperties PROPS = new SecuriteProperties(
             "secret-de-test-unitaire-factice-0123456789", "presencencl-test", Duration.ofMinutes(15),
-            Duration.ofDays(30), Duration.ofHours(12), 5, Duration.ofMinutes(15), List.of());
+            Duration.ofDays(30), Duration.ofHours(12), 5, Duration.ofMinutes(15), List.of(), false);
 
     private static final UUID UTILISATEUR = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID ENTREPRISE = UUID.fromString("22222222-2222-2222-2222-222222222222");

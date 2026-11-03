@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import javax.crypto.SecretKey;
 import java.time.Instant;
@@ -24,7 +25,10 @@ import java.util.function.UnaryOperator;
 import static com.example.presencencl_backend.service.JwtServiceTest.PROPS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -38,6 +42,8 @@ class BorneServiceTest {
 
     private static final UUID ENTREPRISE = UUID.fromString("22222222-2222-2222-2222-222222222222");
     private static final UUID BORNE = UUID.fromString("66666666-6666-6666-6666-666666666666");
+    private static final UUID AUTRE_ENTREPRISE = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final UUID EMPLOYE = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     private final JwtConfig config = new JwtConfig();
     private final SecretKey cle = config.cleJwt(PROPS);
@@ -61,6 +67,35 @@ class BorneServiceTest {
         assertThat(verifie.borneId()).isEqualTo(BORNE);
         assertThat(verifie.jti()).isNotBlank();
         verify(audit).enregistrer(eq(ActionAudit.QR_BORNE_EMIS), eq(BORNE), isNull(), anyString());
+    }
+
+    @Test
+    void unQrDeLEntrepriseCouranteEstAccepteSansAudit() {
+        String qr = ContexteEntreprise.executerPour(ENTREPRISE, () -> service.generer(BORNE)).token();
+
+        BorneService.QrVerifie verifie = ContexteEntreprise.executerPour(ENTREPRISE,
+                () -> service.verifierPourEntrepriseCourante(qr, EMPLOYE));
+
+        assertThat(verifie.entrepriseId()).isEqualTo(ENTREPRISE);
+        verify(audit, never()).enregistrer(eq(ActionAudit.POINTAGE_REFUSE), any(), any(), any());
+    }
+
+    @Test
+    void unQrDUneAutreEntrepriseEstJournaliseHorsTransactionPuisRefuse() {
+        String qr = ContexteEntreprise.executerPour(ENTREPRISE, () -> service.generer(BORNE)).token();
+        boolean[] transactionOuverte = new boolean[1];
+        doAnswer(appel -> {
+            transactionOuverte[0] = TransactionSynchronizationManager.isActualTransactionActive();
+            return null;
+        }).when(audit).enregistrer(eq(ActionAudit.POINTAGE_REFUSE), any(), any(), any());
+
+        assertThatThrownBy(() -> ContexteEntreprise.executerPour(AUTRE_ENTREPRISE,
+                () -> service.verifierPourEntrepriseCourante(qr, EMPLOYE)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getCode()).isEqualTo(CodeErreur.QR_INVALIDE));
+
+        verify(audit).enregistrer(eq(ActionAudit.POINTAGE_REFUSE), eq(EMPLOYE), eq(EMPLOYE), anyString());
+        assertThat(transactionOuverte[0]).as("aucune transaction englobante pendant l'audit du refus").isFalse();
     }
 
     @Test

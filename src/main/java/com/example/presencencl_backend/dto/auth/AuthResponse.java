@@ -9,6 +9,7 @@ import java.time.Instant;
  * @param refreshToken          jeton (usage unique) pour obtenir une nouvelle paire de jetons
  * @param refreshExpireLe       date d'expiration du refresh token
  * @param doitChangerMotDePasse si true, seul le changement de mot de passe est autorise
+ * @param entreprise            entreprise de l'utilisateur (code et nom)
  */
 public record AuthResponse(
         String accessToken,
@@ -17,6 +18,7 @@ public record AuthResponse(
         String refreshToken,
         Instant refreshExpireLe,
         boolean doitChangerMotDePasse,
-        UtilisateurResponse utilisateur
+        UtilisateurResponse utilisateur,
+        EntrepriseResumeResponse entreprise
 ) {
 }

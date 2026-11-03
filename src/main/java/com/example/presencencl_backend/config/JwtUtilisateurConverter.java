@@ -7,7 +7,7 @@ import com.example.presencencl_backend.exception.EntrepriseSuspendueException;
 import com.example.presencencl_backend.repository.EntrepriseRepository;
 import com.example.presencencl_backend.repository.UtilisateurRepository;
 import com.example.presencencl_backend.service.JwtService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -17,7 +17,6 @@ import org.springframework.security.oauth2.server.resource.InvalidBearerTokenExc
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,16 +28,13 @@ import java.util.UUID;
  * <p>
  * L'utilisateur est charge DANS l'entreprise du jeton (claim {@value JwtService#CLAIM_ENTREPRISE}, filtre
  * {@code @TenantId}) : un jeton qui annonce l'entreprise A ne peut jamais ouvrir une session sur un compte de B.
- * <p>
- * Transition (ancien APK / jetons emis avant le deploiement) : un jeton sans entreprise n'est accepte que s'il a
- * ete emis AVANT le demarrage de cette instance ; tout jeton emis depuis porte l'entreprise. Il est alors charge en
- * mode racine, comme avant le module 2. Ces jetons expirent d'eux-memes (15 min) et le rafraichissement en emet
- * de nouveaux avec l'entreprise.
+ * Un jeton sans entreprise est refuse (401) : depuis le module 2a-1, tous les jetons emis la portent.
  * <p>
  * Ces appels ne doivent pas etre faits dans une transaction ouverte (ContexteEntreprise le refuse) : le filtre de
  * securite s'execute hors transaction.
  */
 @Component
+@RequiredArgsConstructor
 public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
     /** Autorite unique donnee tant que le mot de passe temporaire n'a pas ete change. */
@@ -46,22 +42,6 @@ public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthentic
 
     private final UtilisateurRepository utilisateurRepository;
     private final EntrepriseRepository entrepriseRepository;
-    /** Seuls les jetons sans entreprise emis avant cet instant sont toleres (transition). */
-    private final Instant demarrage;
-
-    @Autowired
-    public JwtUtilisateurConverter(UtilisateurRepository utilisateurRepository,
-                                   EntrepriseRepository entrepriseRepository) {
-        this(utilisateurRepository, entrepriseRepository, Instant.now());
-    }
-
-    /** Pour les tests : instant de demarrage impose. */
-    JwtUtilisateurConverter(UtilisateurRepository utilisateurRepository, EntrepriseRepository entrepriseRepository,
-                            Instant demarrage) {
-        this.utilisateurRepository = utilisateurRepository;
-        this.entrepriseRepository = entrepriseRepository;
-        this.demarrage = demarrage;
-    }
 
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
@@ -92,25 +72,15 @@ public class JwtUtilisateurConverter implements Converter<Jwt, AbstractAuthentic
         return new JwtAuthenticationToken(jwt, autorites, utilisateur.getId().toString());
     }
 
-    /**
-     * Avec entreprise : chargement filtre sur cette entreprise, puis double verification de l'appartenance.
-     * Sans entreprise : tolere seulement pour un jeton emis avant le demarrage (transition), en mode racine.
-     */
+    /** Chargement filtre sur l'entreprise du jeton (obligatoire), puis double verification de l'appartenance. */
     private Optional<Utilisateur> charger(Jwt jwt, UUID utilisateurId) {
-        if (jwt.hasClaim(JwtService.CLAIM_ENTREPRISE)) {
-            UUID entrepriseDuJeton = lireEntreprise(jwt);
-            Optional<Utilisateur> utilisateur = ContexteEntreprise.executerPour(entrepriseDuJeton,
-                    () -> utilisateurRepository.findById(utilisateurId));
-            if (utilisateur.isPresent() && !entrepriseDuJeton.equals(utilisateur.get().getEntrepriseId())) {
-                throw new InvalidBearerTokenException("Entreprise du jeton incohérente");
-            }
-            return utilisateur;
+        UUID entrepriseDuJeton = lireEntreprise(jwt);
+        Optional<Utilisateur> utilisateur = ContexteEntreprise.executerPour(entrepriseDuJeton,
+                () -> utilisateurRepository.findById(utilisateurId));
+        if (utilisateur.isPresent() && !entrepriseDuJeton.equals(utilisateur.get().getEntrepriseId())) {
+            throw new InvalidBearerTokenException("Entreprise du jeton incohérente");
         }
-        Instant emisLe = jwt.getIssuedAt();
-        if (emisLe == null || !emisLe.isBefore(demarrage)) {
-            throw new InvalidBearerTokenException("Entreprise absente du jeton");
-        }
-        return ContexteEntreprise.enModeRacine(() -> utilisateurRepository.findById(utilisateurId));
+        return utilisateur;
     }
 
     private static UUID lireId(Jwt jwt) {

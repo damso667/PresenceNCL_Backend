@@ -2,6 +2,7 @@ package com.example.presencencl_backend.isolation;
 
 import com.example.presencencl_backend.config.ContexteEntreprise;
 import com.example.presencencl_backend.config.InitialisationParametres;
+import com.example.presencencl_backend.config.LimitationConnexionProperties;
 import com.example.presencencl_backend.config.SecuriteProperties;
 import com.example.presencencl_backend.dto.employe.JournalAuditResponse;
 import com.example.presencencl_backend.dto.presence.PresenceJourResponse;
@@ -101,6 +102,7 @@ class IsolationEntreprisesTests {
     @Autowired private AuditService auditService;
     @Autowired private EmployeService employeService;
     @Autowired private JsonMapper jsonMapper;
+    @Autowired private LimitationConnexionProperties limitationProperties;
     @Autowired private MockMvc mockMvc;
 
     private final String suffixe = UUID.randomUUID().toString().substring(0, 8).toLowerCase(Locale.ROOT);
@@ -110,12 +112,15 @@ class IsolationEntreprisesTests {
 
     private UUID entrepriseA;
     private UUID entrepriseB;
+    private final String codeA = ("ISOA" + suffixe).toUpperCase(Locale.ROOT);
+    private final String codeB = ("ISOB" + suffixe).toUpperCase(Locale.ROOT);
     private UUID employeA;
     private UUID employeB;
     private Utilisateur adminA;
     private UUID ferieA;
     private UUID ferieB;
     private final List<UUID> entreprisesCreees = new ArrayList<>();
+    private final List<UUID> utilisateursNclCrees = new ArrayList<>();
 
     @BeforeAll
     void preparer() {
@@ -123,8 +128,8 @@ class IsolationEntreprisesTests {
                 .as("ce test ne doit tourner que sur la base jetable de la CI")
                 .isEqualTo("presencencl_test");
 
-        entrepriseA = creerEntreprise("ISOA" + suffixe, "Entreprise A " + suffixe);
-        entrepriseB = creerEntreprise("ISOB" + suffixe, "Entreprise B " + suffixe);
+        entrepriseA = creerEntreprise(codeA, "Entreprise A " + suffixe);
+        entrepriseB = creerEntreprise(codeB, "Entreprise B " + suffixe);
 
         employeA = pour(entrepriseA, () -> creerUtilisateur(emailJumeau, matriculeJumeau, Role.EMPLOYE).getId());
         employeB = pour(entrepriseB, () -> creerUtilisateur(emailJumeau, matriculeJumeau, Role.EMPLOYE).getId());
@@ -139,12 +144,17 @@ class IsolationEntreprisesTests {
     }
 
     /**
-     * Les classes de test partagent la meme base : un autre contexte Spring demarre apres cette classe trouverait
-     * 3 entreprises et serait bloque par le verrou « une seule entreprise » (InitialisationEntreprise).
-     * Les entreprises A et B et toutes leurs donnees sont donc supprimees a la fin, meme en cas d'echec.
+     * Les classes de test partagent la meme base : les entreprises creees ici (A, B, C) et toutes leurs donnees
+     * sont supprimees a la fin, meme en cas d'echec, pour laisser la base comme au depart.
      */
     @AfterAll
     void supprimerLesEntreprisesDeTest() {
+        // comptes de test crees dans l'entreprise historique (NCL), qui elle est conservee
+        for (UUID utilisateur : utilisateursNclCrees) {
+            jdbcTemplate.update("delete from refresh_token where utilisateur_id = ?", utilisateur);
+            jdbcTemplate.update("delete from journal_audit where cible_id = ? or acteur_id = ?", utilisateur, utilisateur);
+            jdbcTemplate.update("delete from utilisateur where id = ?", utilisateur);
+        }
         for (UUID entreprise : entreprisesCreees) {
             jdbcTemplate.update("delete from refresh_token where utilisateur_id in "
                     + "(select id from utilisateur where entreprise_id = ?)", entreprise);
@@ -259,7 +269,6 @@ class IsolationEntreprisesTests {
                 .map(Utilisateur::getId).contains(employeA);
         assertThat(pour(entrepriseB, () -> utilisateurRepository.findByMatriculeIgnoreCase(matriculeJumeau)))
                 .map(Utilisateur::getId).contains(employeB);
-        assertThat(pour(entrepriseA, () -> utilisateurRepository.findAllByEmailIgnoreCase(emailJumeau))).hasSize(1);
         assertThat(pour(entrepriseA, () -> utilisateurRepository.findByRoleOrderByNomAscPrenomAsc(Role.EMPLOYE)))
                 .extracting(Utilisateur::getId).containsExactly(employeA);
         assertThat(pour(entrepriseA, () -> utilisateurRepository.findAll(
@@ -321,17 +330,30 @@ class IsolationEntreprisesTests {
     }
 
     @Test
-    void connexionRefuseeSiLIdentifiantExisteDansDeuxEntreprises() throws Exception {
-        MvcResult ambigu = mockMvc.perform(post("/api/auth/connexion")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(connexion(emailJumeau))).andReturn();
-        assertThat(ambigu.getResponse().getStatus()).isEqualTo(401);
-        assertThat(ambigu.getResponse().getContentAsString()).contains("IDENTIFIANTS_INVALIDES");
+    void sansCodeSeulLeCompteDeLEntrepriseHistoriqueEstVise() throws Exception {
+        // le meme email existe dans NCL, A et B : sans code, seul le compte de NCL peut etre ouvert
+        UUID ncl = jdbcTemplate.queryForObject("select id from entreprise where code = 'NCL'", UUID.class);
+        UUID employeNcl = pour(ncl, () -> creerUtilisateur(emailJumeau, null, Role.EMPLOYE).getId());
+        utilisateursNclCrees.add(employeNcl);
 
-        MvcResult unique = mockMvc.perform(post("/api/auth/connexion")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(connexion(emailAdminA))).andReturn();
-        assertThat(unique.getResponse().getStatus()).isEqualTo(200);
+        MvcResult sansCode = connecter(ipDeTest(), emailJumeau, MOT_DE_PASSE, null, appareilDeTest());
+        assertThat(sansCode.getResponse().getStatus()).isEqualTo(200);
+        JsonNode donnees = jsonMapper.readTree(sansCode.getResponse().getContentAsString()).path("donnees");
+        assertThat(donnees.path("utilisateur").path("id").asString()).isEqualTo(employeNcl.toString());
+        assertThat(donnees.path("entreprise").path("code").asString()).isEqualTo("NCL");
+
+        // un compte de A (identifiant absent de NCL) ne s'ouvre jamais sans son code
+        MvcResult adminASansCode = connecter(ipDeTest(), emailAdminA, MOT_DE_PASSE, null, null);
+        assertThat(adminASansCode.getResponse().getStatus()).isEqualTo(401);
+        assertThat(adminASansCode.getResponse().getContentAsString()).contains("IDENTIFIANTS_INVALIDES");
+
+        // employe de A par son matricule (absent de NCL) : sans code, refuse comme un identifiant inconnu
+        MvcResult employeASansCode = connecter(ipDeTest(), matriculeJumeau, MOT_DE_PASSE, null, appareilDeTest());
+        assertThat(employeASansCode.getResponse().getStatus()).isEqualTo(401);
+        assertThat(employeASansCode.getResponse().getContentAsString()).contains("IDENTIFIANTS_INVALIDES");
+
+        MvcResult adminAAvecCode = connecter(ipDeTest(), emailAdminA, MOT_DE_PASSE, codeA, null);
+        assertThat(adminAAvecCode.getResponse().getStatus()).isEqualTo(200);
     }
 
     // ------------------------------------------------------------------ module 2 : entreprise dans le jeton
@@ -366,7 +388,7 @@ class IsolationEntreprisesTests {
         MvcResult refuse = pointer(jetonEmployeB, qrDeA);
         assertThat(refuse.getResponse().getStatus()).isEqualTo(400);
         assertThat(refuse.getResponse().getContentAsString()).contains("QR_INVALIDE");
-        // le refus est journalise dans l'entreprise de l'employe (noRollbackFor)
+        // le refus est journalise dans l'entreprise de l'employe (transaction séparée, le pointage est annulé)
         Long refus = jdbcTemplate.queryForObject("select count(*) from journal_audit where action = 'POINTAGE_REFUSE' "
                 + "and cible_id = ? and entreprise_id = ?", Long.class, employeB, entrepriseB);
         assertThat(refus).isPositive();
@@ -382,14 +404,15 @@ class IsolationEntreprisesTests {
 
     @Test
     void uneEntrepriseSuspendueNePeutNiSeConnecterNiRafraichirNiAppelerLAPI() throws Exception {
-        UUID entrepriseC = creerEntreprise("ISOC" + suffixe, "Entreprise C " + suffixe);
+        String codeC = ("ISOC" + suffixe).toUpperCase(Locale.ROOT);
+        UUID entrepriseC = creerEntreprise(codeC, "Entreprise C " + suffixe);
         String emailC = "employe-c-" + suffixe + "@iso.test";
-        String appareilC = "iso-appareil-" + UUID.randomUUID();
+        String appareilC = appareilDeTest();
+        String ip = ipDeTest();
         pour(entrepriseC, () -> creerUtilisateur(emailC, null, Role.EMPLOYE));
 
         // session ouverte pendant que C est active
-        MvcResult connexion = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
-                .content(connexion(emailC, MOT_DE_PASSE, appareilC))).andReturn();
+        MvcResult connexion = connecter(ip, emailC, MOT_DE_PASSE, codeC, appareilC);
         assertThat(connexion.getResponse().getStatus()).isEqualTo(200);
         JsonNode donnees = jsonMapper.readTree(connexion.getResponse().getContentAsString()).path("donnees");
         String accessToken = donnees.path("accessToken").asString();
@@ -397,14 +420,12 @@ class IsolationEntreprisesTests {
 
         jdbcTemplate.update("update entreprise set statut = 'SUSPENDUE' where id = ?", entrepriseC);
 
-        MvcResult bonMotDePasse = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
-                .content(connexion(emailC, MOT_DE_PASSE, appareilC))).andReturn();
+        MvcResult bonMotDePasse = connecter(ip, emailC, MOT_DE_PASSE, codeC, appareilC);
         assertThat(bonMotDePasse.getResponse().getStatus()).isEqualTo(403);
         assertThat(bonMotDePasse.getResponse().getContentAsString()).contains("ENTREPRISE_SUSPENDUE");
 
         // sans identifiants valides, le statut de l'entreprise n'est pas revele
-        MvcResult mauvaisMotDePasse = mockMvc.perform(post("/api/auth/connexion").contentType(MediaType.APPLICATION_JSON)
-                .content(connexion(emailC, "MauvaisMotDePasse-9", appareilC))).andReturn();
+        MvcResult mauvaisMotDePasse = connecter(ip, emailC, "MauvaisMotDePasse-9", codeC, appareilC);
         assertThat(mauvaisMotDePasse.getResponse().getStatus()).isEqualTo(401);
         assertThat(mauvaisMotDePasse.getResponse().getContentAsString())
                 .contains("IDENTIFIANTS_INVALIDES").doesNotContain("ENTREPRISE_SUSPENDUE");
@@ -469,21 +490,134 @@ class IsolationEntreprisesTests {
                 .andReturn();
     }
 
-    /** Jeton signe avec la vraie cle (bean JwtEncoder) mais dont le contenu est choisi par le test. */
+    /** Jeton signe avec la vraie cle (bean JwtEncoder) mais dont le contenu est choisi par le test (null = sans ent). */
     private String jetonForge(UUID sujet, UUID entreprise) {
         Instant maintenant = Instant.now();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer(securiteProperties.jwtEmetteur())
                 .subject(sujet.toString())
-                .issuedAt(maintenant)
+                .issuedAt(maintenant.minusSeconds(3600)) // ancien : la transition de 2a-1 l'aurait accepte
                 .expiresAt(maintenant.plusSeconds(300))
                 .id(UUID.randomUUID().toString())
                 .claim(JwtService.CLAIM_ROLE, Role.EMPLOYE.name())
-                .claim(JwtService.CLAIM_VERSION, 0)
-                .claim(JwtService.CLAIM_ENTREPRISE, entreprise.toString())
-                .build();
-        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .claim(JwtService.CLAIM_VERSION, 0);
+        if (entreprise != null) {
+            claims.claim(JwtService.CLAIM_ENTREPRISE, entreprise.toString());
+        }
+        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
                 .getTokenValue();
+    }
+
+    // ------------------------------------------------------------------ module 2a-2 : code entreprise, limitation
+
+    @Test
+    void unJetonSansEntrepriseEstRefuse() throws Exception {
+        MvcResult sansEnt = mockMvc.perform(get("/api/auth/moi")
+                .header("Authorization", "Bearer " + jetonForge(employeB, null))).andReturn();
+        assertThat(sansEnt.getResponse().getStatus()).isEqualTo(401);
+        assertThat(sansEnt.getResponse().getContentAsString()).contains("JETON_INVALIDE");
+    }
+
+    @Test
+    void leCodeEntrepriseDesigneLeBonCompteQuandLeMatriculeExisteDansAEtB() throws Exception {
+        String ip = ipDeTest();
+        MvcResult avecA = connecter(ip, matriculeJumeau, MOT_DE_PASSE, codeA.toLowerCase(Locale.ROOT), appareilDeTest());
+        assertThat(avecA.getResponse().getStatus()).isEqualTo(200);
+        JsonNode donneesA = jsonMapper.readTree(avecA.getResponse().getContentAsString()).path("donnees");
+        assertThat(donneesA.path("utilisateur").path("id").asString()).isEqualTo(employeA.toString());
+        assertThat(donneesA.path("entreprise").path("code").asString()).isEqualTo(codeA);
+        assertThat(donneesA.path("entreprise").path("nom").asString()).isEqualTo("Entreprise A " + suffixe);
+        assertThat(jwtDecoder.decode(donneesA.path("accessToken").asString())
+                .getClaimAsString(JwtService.CLAIM_ENTREPRISE)).isEqualTo(entrepriseA.toString());
+
+        MvcResult avecB = connecter(ip, matriculeJumeau, MOT_DE_PASSE, " " + codeB + " ", appareilDeTest());
+        assertThat(avecB.getResponse().getStatus()).isEqualTo(200);
+        assertThat(jsonMapper.readTree(avecB.getResponse().getContentAsString())
+                .path("donnees").path("utilisateur").path("id").asString()).isEqualTo(employeB.toString());
+
+        MvcResult sansCode = connecter(ip, matriculeJumeau, MOT_DE_PASSE, null, appareilDeTest());
+        assertThat(sansCode.getResponse().getStatus()).isEqualTo(401);
+        assertThat(sansCode.getResponse().getContentAsString()).contains("IDENTIFIANTS_INVALIDES");
+    }
+
+    @Test
+    void unCodeInconnuRepondExactementCommeUnMauvaisMotDePasse() throws Exception {
+        String ip = ipDeTest();
+        MvcResult codeInconnu = connecter(ip, emailAdminA, MOT_DE_PASSE, "INCONNU" + suffixe, null);
+        MvcResult mauvaisMotDePasse = connecter(ip, emailAdminA, "MauvaisMotDePasse-9", codeA, null);
+
+        assertThat(codeInconnu.getResponse().getStatus()).isEqualTo(401);
+        assertThat(mauvaisMotDePasse.getResponse().getStatus()).isEqualTo(401);
+        assertThat(corpsSansHorodatage(codeInconnu)).isEqualTo(corpsSansHorodatage(mauvaisMotDePasse));
+    }
+
+    @Test
+    void repond429ApresTropDEchecsSurUnIdentifiant() throws Exception {
+        // IP et identifiant propres a ce test : le limiteur est un singleton partage par toute la classe
+        String ip = ipDeTest();
+        String identifiant = "inconnu-" + UUID.randomUUID() + "@iso.test";
+        int seuil = limitationProperties.maxEchecsParIdentifiant();
+        for (int i = 0; i < seuil; i++) {
+            assertThat(connecter(ip, identifiant, MOT_DE_PASSE, null, null).getResponse().getStatus()).isEqualTo(401);
+        }
+        MvcResult bloque = connecter(ip, identifiant, MOT_DE_PASSE, null, null);
+        assertThat(bloque.getResponse().getStatus()).isEqualTo(429);
+        assertThat(bloque.getResponse().getContentAsString()).contains("TROP_DE_TENTATIVES");
+        // meme identifiant depuis une autre IP : toujours bloque ; autre identifiant depuis cette IP : passe
+        assertThat(connecter(ipDeTest(), identifiant, MOT_DE_PASSE, null, null).getResponse().getStatus()).isEqualTo(429);
+        assertThat(connecter(ip, "autre-" + identifiant, MOT_DE_PASSE, null, null).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void repond429ApresTropDEchecsDepuisUneAdresseIp() throws Exception {
+        String ip = ipDeTest();
+        int seuil = limitationProperties.maxEchecsParIp();
+        for (int i = 0; i < seuil; i++) {
+            String identifiant = "inconnu-" + i + "-" + UUID.randomUUID() + "@iso.test";
+            assertThat(connecter(ip, identifiant, MOT_DE_PASSE, null, null).getResponse().getStatus()).isEqualTo(401);
+        }
+        MvcResult bloque = connecter(ip, "nouveau-" + UUID.randomUUID() + "@iso.test", MOT_DE_PASSE, null, null);
+        assertThat(bloque.getResponse().getStatus()).isEqualTo(429);
+        // une autre adresse n'est pas concernee
+        assertThat(connecter(ipDeTest(), "nouveau-" + UUID.randomUUID() + "@iso.test", MOT_DE_PASSE, null, null)
+                .getResponse().getStatus()).isEqualTo(401);
+    }
+
+    private MvcResult connecter(String ip, String identifiant, String motDePasse, String code, String appareilId)
+            throws Exception {
+        StringBuilder corps = new StringBuilder("{\"identifiant\":\"").append(identifiant)
+                .append("\",\"motDePasse\":\"").append(motDePasse).append('"');
+        if (code != null) {
+            corps.append(",\"codeEntreprise\":\"").append(code).append('"');
+        }
+        if (appareilId != null) {
+            corps.append(",\"appareilId\":\"").append(appareilId).append('"');
+        }
+        corps.append('}');
+        return mockMvc.perform(post("/api/auth/connexion")
+                .with(requete -> {
+                    requete.setRemoteAddr(ip);
+                    return requete;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corps.toString())).andReturn();
+    }
+
+    /** Adresse distante factice et unique (le limiteur ne fait que la comparer) : jamais partagee avec un autre test. */
+    private static String ipDeTest() {
+        java.util.concurrent.ThreadLocalRandom aleatoire = java.util.concurrent.ThreadLocalRandom.current();
+        return "198.51." + aleatoire.nextInt(0, 256) + "." + aleatoire.nextInt(1, 255) + "-" + UUID.randomUUID();
+    }
+
+    /** appareilId unique sur toute la base (contrainte ux_utilisateur_appareil). */
+    private static String appareilDeTest() {
+        return "iso-appareil-" + UUID.randomUUID();
+    }
+
+    private String corpsSansHorodatage(MvcResult resultat) throws Exception {
+        JsonNode corps = jsonMapper.readTree(resultat.getResponse().getContentAsString());
+        ((tools.jackson.databind.node.ObjectNode) corps).remove("horodatage");
+        return corps.toString();
     }
 
     // ------------------------------------------------------------------ jeu de donnees
@@ -536,14 +670,5 @@ class IsolationEntreprisesTests {
             j.setOrigine(OrigineJourFerie.ENTREPRISE);
             return jourFerieRepository.save(j).getId();
         });
-    }
-
-    private static String connexion(String identifiant) {
-        return "{\"identifiant\":\"" + identifiant + "\",\"motDePasse\":\"" + MOT_DE_PASSE + "\"}";
-    }
-
-    private static String connexion(String identifiant, String motDePasse, String appareilId) {
-        return "{\"identifiant\":\"" + identifiant + "\",\"motDePasse\":\"" + motDePasse
-                + "\",\"appareilId\":\"" + appareilId + "\"}";
     }
 }

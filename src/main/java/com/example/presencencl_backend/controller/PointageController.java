@@ -3,6 +3,7 @@ package com.example.presencencl_backend.controller;
 import com.example.presencencl_backend.dto.ApiResponse;
 import com.example.presencencl_backend.dto.pointage.PointageRequest;
 import com.example.presencencl_backend.dto.pointage.PointageResponse;
+import com.example.presencencl_backend.service.BorneService;
 import com.example.presencencl_backend.service.PointageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,10 +21,15 @@ import java.util.UUID;
  */
 public class PointageController {
     private final PointageService service;
+    private final BorneService borneService;
+
+    /** Le QR est vérifié (et un refus journalisé) HORS de toute transaction, avant d'ouvrir celle du pointage. */
     @PostMapping
     public ResponseEntity<ApiResponse<PointageResponse>> pointer(@AuthenticationPrincipal Jwt jwt,
                                                                     @Valid @RequestBody PointageRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Pointage enregistré", service.pointer(UUID.fromString(jwt.getSubject()), request)));
+        UUID employeId = UUID.fromString(jwt.getSubject());
+        BorneService.QrVerifie qr = borneService.verifierPourEntrepriseCourante(request.qrToken(), employeId);
+        return ResponseEntity.ok(ApiResponse.ok("Pointage enregistré", service.pointer(employeId, qr, request)));
     }
     @GetMapping("/moi")
     public ResponseEntity<ApiResponse<List<PointageResponse>>> mesPointages(@AuthenticationPrincipal Jwt jwt,

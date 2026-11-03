@@ -17,6 +17,8 @@ public record SecuriteProperties(
         Duration dureeRefreshTokenWeb,
         int maxTentativesEchouees,
         Duration dureeVerrouillage,
-        List<String> corsOriginesAutorisees
+        List<String> corsOriginesAutorisees,
+        /** true : la connexion exige le code entreprise (APP_CODE_ENTREPRISE_OBLIGATOIRE, defaut false). */
+        boolean codeEntrepriseObligatoire
 ) {
 }
