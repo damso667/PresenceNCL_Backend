@@ -52,6 +52,11 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, UUID>,
     @Query("select max(u.derniereConnexion) from Utilisateur u")
     Optional<Instant> derniereConnexion();
 
+    /** Console plateforme : debut du suivi des comptes actifs d'un role (filtre @TenantId), sans donnee personnelle. */
+    @Query("select new com.example.presencencl_backend.repository.DebutSuivi(u.dateEmbauche, u.creeLe) "
+            + "from Utilisateur u where u.role = :role and u.actif = true")
+    List<DebutSuivi> debutsSuiviActifs(@Param("role") Role role);
+
     /** Sérialise la création et l'approbation de périodes d'absence pour le même employé. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Utilisateur u where u.id = :id")

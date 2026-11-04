@@ -7,8 +7,11 @@ import com.example.presencencl_backend.dto.plateforme.EntrepriseCreeeResponse;
 import com.example.presencencl_backend.dto.plateforme.EntreprisePlateformeResponse;
 import com.example.presencencl_backend.dto.plateforme.JournalPlateformeResponse;
 import com.example.presencencl_backend.dto.plateforme.ReactivationEntrepriseRequest;
+import com.example.presencencl_backend.dto.plateforme.StatistiquesEntrepriseResponse;
+import com.example.presencencl_backend.dto.plateforme.StatistiquesPlateformeResponse;
 import com.example.presencencl_backend.dto.plateforme.SuspensionEntrepriseRequest;
 import com.example.presencencl_backend.service.PlateformeEntrepriseService;
+import com.example.presencencl_backend.service.PlateformeStatistiquesService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -37,6 +40,7 @@ public class PlateformeEntrepriseController {
     static final int TAILLE_MAX_JOURNAL = 100;
 
     private final PlateformeEntrepriseService plateformeEntrepriseService;
+    private final PlateformeStatistiquesService plateformeStatistiquesService;
 
     @PostMapping("/entreprises")
     public ResponseEntity<ApiResponse<EntrepriseCreeeResponse>> creer(@AuthenticationPrincipal Jwt jwt,
@@ -54,6 +58,23 @@ public class PlateformeEntrepriseController {
     @GetMapping("/entreprises/{id}")
     public ResponseEntity<ApiResponse<EntreprisePlateformeResponse>> detail(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok("Entreprise", plateformeEntrepriseService.detail(id)));
+    }
+
+    /** Exemple : GET /api/plateforme/entreprises/{id}/statistiques?jours=30 (7 à 90 jours). */
+    @GetMapping("/entreprises/{id}/statistiques")
+    public ResponseEntity<ApiResponse<StatistiquesEntrepriseResponse>> statistiquesEntreprise(
+            @PathVariable UUID id,
+            @RequestParam(defaultValue = "" + PlateformeStatistiquesService.JOURS_PAR_DEFAUT) int jours) {
+        return ResponseEntity.ok(ApiResponse.ok("Statistiques de l'entreprise",
+                plateformeStatistiquesService.entreprise(id, jours)));
+    }
+
+    /** Exemple : GET /api/plateforme/statistiques?jours=30 (7 à 90 jours). */
+    @GetMapping("/statistiques")
+    public ResponseEntity<ApiResponse<StatistiquesPlateformeResponse>> statistiquesPlateforme(
+            @RequestParam(defaultValue = "" + PlateformeStatistiquesService.JOURS_PAR_DEFAUT) int jours) {
+        return ResponseEntity.ok(ApiResponse.ok("Statistiques de la plateforme",
+                plateformeStatistiquesService.plateforme(jours)));
     }
 
     @PostMapping("/entreprises/{id}/suspendre")

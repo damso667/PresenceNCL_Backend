@@ -26,6 +26,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -121,6 +126,8 @@ class ConsolePlateformeTests {
             assertThat(statut(get("/api/plateforme/entreprises"), jeton)).isEqualTo(401);
             assertThat(statut(get("/api/plateforme/auth/moi"), jeton)).isEqualTo(401);
             assertThat(statut(get("/api/plateforme/journal"), jeton)).isEqualTo(401);
+            assertThat(statut(get("/api/plateforme/statistiques"), jeton)).isEqualTo(401);
+            assertThat(statut(get("/api/plateforme/entreprises/" + ncl + "/statistiques"), jeton)).isEqualTo(401);
         }
     }
 
@@ -137,6 +144,7 @@ class ConsolePlateformeTests {
     void sansJetonToutEstRefuseSaufLaConnexion() throws Exception {
         assertThat(statut(get("/api/plateforme/entreprises"), null)).isEqualTo(401);
         assertThat(statut(get("/api/plateforme/journal"), null)).isEqualTo(401);
+        assertThat(statut(get("/api/plateforme/statistiques"), null)).isEqualTo(401);
         assertThat(statut(get("/api/plateforme/auth/moi"), null)).isEqualTo(401);
         assertThat(statut(post("/api/plateforme/auth/deconnexion"), null)).isEqualTo(401);
 
@@ -271,6 +279,56 @@ class ConsolePlateformeTests {
         assertThat(journalBrut).doesNotContain(motDePasseTemporaire2)
                 .doesNotContain(demo1.path("admin").path("motDePasseTemporaire").asString())
                 .doesNotContain(demo1.path("borne").path("motDePasse").asString());
+    }
+
+    // ------------------------------------------------------------------ statistiques
+
+    @Test
+    void lesStatistiquesDUneEntrepriseNeComptentQueSesPropresPointages() throws Exception {
+        JsonNode stats1 = creer("DEMO3-" + suffixe, "admin-demo3-" + suffixe.toLowerCase(Locale.ROOT) + "@ci.test");
+        JsonNode stats2 = creer("DEMO4-" + suffixe, "admin-demo4-" + suffixe.toLowerCase(Locale.ROOT) + "@ci.test");
+        UUID idStats1 = UUID.fromString(stats1.path("entreprise").path("id").asString());
+        UUID idStats2 = UUID.fromString(stats2.path("entreprise").path("id").asString());
+        UUID adminStats2 = UUID.fromString(stats2.path("admin").path("id").asString());
+
+        // un pointage du jour pour l'entreprise 2 uniquement (insertion directe : pas besoin de QR ici)
+        LocalDate aujourdhui = LocalDate.now(ZoneId.of("Africa/Douala"));
+        jdbcTemplate.update("insert into pointage (id, entreprise_id, utilisateur_id, date_locale, horodatage, "
+                        + "heure_locale, type, statut, minutes, qr_jti, request_id) values (?,?,?,?,?,?,?,?,?,?,?)",
+                UUID.randomUUID(), idStats2, adminStats2, aujourdhui, Timestamp.from(Instant.now()),
+                LocalTime.of(8, 30), "ENTREE", "A_L_HEURE", 0, UUID.randomUUID().toString(), UUID.randomUUID());
+
+        JsonNode vue1 = donnees(executer(get("/api/plateforme/entreprises/" + idStats1 + "/statistiques?jours=7"),
+                jetonPlateforme));
+        JsonNode vue2 = donnees(executer(get("/api/plateforme/entreprises/" + idStats2 + "/statistiques?jours=7"),
+                jetonPlateforme));
+        assertThat(vue1.path("jours").size()).isEqualTo(7);
+        assertThat(vue2.path("fin").asString()).isEqualTo(aujourdhui.toString());
+        long total1 = 0;
+        for (JsonNode jour : vue1.path("jours")) {
+            total1 += jour.path("pointages").asLong();
+        }
+        assertThat(total1).as("les pointages de l'autre entreprise ne sont pas comptés").isZero();
+        assertThat(vue2.path("jours").get(6).path("pointages").asLong()).isEqualTo(1);
+        assertThat(vue2.path("jours").get(6).path("presents").asLong())
+                .as("seuls les employés sont comptés présents").isZero();
+
+        String brut = executer(get("/api/plateforme/entreprises/" + idStats2 + "/statistiques"), jetonPlateforme)
+                .getResponse().getContentAsString();
+        assertThat(brut).doesNotContain("@ci.test").doesNotContain(adminStats2.toString());
+
+        JsonNode globale = donnees(executer(get("/api/plateforme/statistiques?jours=30"), jetonPlateforme));
+        assertThat(globale.path("jours").size()).isEqualTo(30);
+        assertThat(globale.path("jours").get(29).path("pointages").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(globale.path("entreprisesActives").asLong()).isGreaterThanOrEqualTo(2);
+
+        assertThat(statut(get("/api/plateforme/entreprises/" + idStats1 + "/statistiques?jours=6"), jetonPlateforme))
+                .isEqualTo(400);
+        assertThat(statut(get("/api/plateforme/statistiques?jours=91"), jetonPlateforme)).isEqualTo(400);
+        MvcResult inconnue = executer(get("/api/plateforme/entreprises/" + UUID.randomUUID() + "/statistiques"),
+                jetonPlateforme);
+        assertThat(inconnue.getResponse().getStatus()).isEqualTo(404);
+        assertThat(inconnue.getResponse().getContentAsString()).contains("ENTREPRISE_INTROUVABLE");
     }
 
     @Test

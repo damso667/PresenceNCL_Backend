@@ -306,7 +306,7 @@ public class PlateformeEntrepriseService {
         }
     }
 
-    private static ZoneId fuseauEnregistre(String fuseau) {
+    static ZoneId fuseauEnregistre(String fuseau) {
         try {
             return ZoneId.of(fuseau);
         } catch (DateTimeException | NullPointerException e) {
