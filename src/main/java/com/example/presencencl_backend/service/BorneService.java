@@ -33,7 +33,9 @@ public class BorneService {
     /** Contenu vérifié d'un QR de pointage. */
     public record QrVerifie(String jti, UUID entrepriseId, UUID borneId) {}
 
-    /** Crée un jeton signé valable 45 secondes, lié à l'entreprise courante, et journalise son émission.
+    /** Crée un jeton signé valable 45 secondes, lié à l'entreprise courante. L'émission n'est pas journalisée
+     * (environ 2 000 lignes par jour et par borne) : seul le pointage qui utilise le QR est tracé.
+     * QR_BORNE_EMIS reste dans ActionAudit pour les lignes historiques (purgées par RetentionJournalAudit).
      * @param borneId compte de borne ayant demandé le QR
      * @return jeton à afficher et ses instants d’émission et d’expiration
      */
@@ -49,7 +51,6 @@ public class BorneService {
                         .claim(CLAIM_USAGE, USAGE_POINTAGE)
                         .claim(CLAIM_ENTREPRISE, entrepriseId.toString())
                         .claim(CLAIM_BORNE, borneId.toString()).build())).getTokenValue();
-        audit.enregistrer(ActionAudit.QR_BORNE_EMIS, borneId, null, "validité 45 secondes");
         return new QrBorneResponse(token, now, expiry);
     }
 

@@ -1,6 +1,7 @@
 package com.example.presencencl_backend.architecture;
 
 import com.example.presencencl_backend.config.GardeSchemaMonoEntreprise;
+import com.example.presencencl_backend.config.RetentionJournalAudit;
 import com.example.presencencl_backend.config.SynchronisationContraintesEnum;
 import com.example.presencencl_backend.repository.JournalAuditRepository;
 import com.example.presencencl_backend.controller.PointageController;
@@ -72,6 +73,18 @@ class ArchitectureMultiEntrepriseTest {
 
     /** Seule classe autorisee a appeler n'importe quelle methode du journal d'audit. */
     private static final Set<Class<?>> JOURNAL_AUDIT_LIBRE = Set.of(AuditService.class);
+
+    /**
+     * Seules methodes du journal d'audit sans filtre d'entreprise (en plus de celle de la console plateforme) :
+     * la purge de retention, GLOBALE par nature (meme duree de conservation pour toutes les entreprises et pour les
+     * lignes sans entreprise). Elles ne renvoient que des identifiants ou un nombre de lignes, jamais le contenu du
+     * journal, et ne peuvent etre appelees que par {@link #PURGE_JOURNAL_AUTORISEE}.
+     */
+    private static final Set<String> METHODES_PURGE_JOURNAL =
+            Set.of("idsPurgeAnterieursA", "idsPurgeActionAnterieursA", "supprimerPurgeParIds");
+
+    /** Seule classe autorisee a appeler les methodes de purge du journal d'audit (tache planifiee de retention). */
+    private static final Set<Class<?>> PURGE_JOURNAL_AUTORISEE = Set.of(RetentionJournalAudit.class);
 
     /**
      * Seuls fichiers autorises a choisir l'entreprise d'une ligne d'audit (enregistrerPour) : l'authentification,
@@ -296,7 +309,9 @@ class ArchitectureMultiEntrepriseTest {
                 while (appel.find()) {
                     appelsVus++;
                     String methode = appel.group(1);
-                    if (!methode.equals("save") && !methode.startsWith("findByEntrepriseId")) {
+                    boolean purgeAutorisee = METHODES_PURGE_JOURNAL.contains(methode)
+                            && PURGE_JOURNAL_AUTORISEE.contains(classe);
+                    if (!methode.equals("save") && !methode.startsWith("findByEntrepriseId") && !purgeAutorisee) {
                         fautives.add(classe.getSimpleName() + " : " + champ.getName() + "." + methode);
                     }
                 }
@@ -315,6 +330,9 @@ class ArchitectureMultiEntrepriseTest {
         Method[] methodes = JournalAuditRepository.class.getDeclaredMethods();
         assertThat(methodes).isNotEmpty();
         for (Method methode : methodes) {
+            if (METHODES_PURGE_JOURNAL.contains(methode.getName())) {
+                continue; // purge globale de retention, justifiee ci-dessus et controlee par le test suivant
+            }
             Query requete = methode.getAnnotation(Query.class);
             boolean filtree = requete != null
                     ? requete.value().contains("entrepriseId")
@@ -324,6 +342,27 @@ class ArchitectureMultiEntrepriseTest {
             }
         }
         assertThat(fautives).as("Chaque méthode de JournalAuditRepository doit porter sur une entreprise").isEmpty();
+    }
+
+    @Test
+    void laPurgeGlobaleDuJournalNeRenvoieAucunContenuEtEstReserveeALaRetention() {
+        Map<String, Method> methodes = Arrays.stream(JournalAuditRepository.class.getDeclaredMethods())
+                .filter(m -> METHODES_PURGE_JOURNAL.contains(m.getName()))
+                .collect(Collectors.toMap(Method::getName, m -> m));
+        assertThat(methodes.keySet()).as("liste blanche à jour").isEqualTo(METHODES_PURGE_JOURNAL);
+        methodes.values().forEach(m -> assertThat(m.getReturnType())
+                .as(nom(m) + " : identifiants ou nombre de lignes seulement, jamais le contenu du journal")
+                .isIn(List.class, int.class));
+
+        String retention = sourceDe(RetentionJournalAudit.class);
+        assertThat(METHODES_PURGE_JOURNAL).as("témoin : la rétention appelle bien les méthodes de purge")
+                .allMatch(methode -> retention.contains("." + methode + "("));
+        List<String> autres = new ArrayList<>();
+        sources.forEach((fichier, code) -> METHODES_PURGE_JOURNAL.stream()
+                .filter(methode -> code.contains("." + methode + "("))
+                .filter(methode -> !fichier.endsWith("/RetentionJournalAudit.java"))
+                .forEach(methode -> autres.add(fichier + " : " + methode)));
+        assertThat(autres).as("Purge globale du journal : réservée à RetentionJournalAudit").isEmpty();
     }
 
     // ------------------------------------------------------------------ outils
