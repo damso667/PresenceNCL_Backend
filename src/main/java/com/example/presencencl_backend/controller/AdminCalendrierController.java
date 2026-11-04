@@ -12,7 +12,7 @@ import com.example.presencencl_backend.dto.calendrier.JourFerieResponse;
 import com.example.presencencl_backend.dto.calendrier.PeriodeAbsenceResponse;
 import com.example.presencencl_backend.enumerate.StatutPeriodeAbsence;
 import com.example.presencencl_backend.service.CalendrierService;
-import com.example.presencencl_backend.service.JoursFeriesCamerounService;
+import com.example.presencencl_backend.service.JoursFeriesOfficielsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -44,7 +44,7 @@ import java.util.UUID;
 public class AdminCalendrierController {
 
     private final CalendrierService calendrierService;
-    private final JoursFeriesCamerounService joursFeriesCamerounService;
+    private final JoursFeriesOfficielsService joursFeriesOfficielsService;
 
     @GetMapping("/periodes-absence")
     public ResponseEntity<ApiResponse<PageResponse<PeriodeAbsenceResponse>>> rechercherPeriodes(
@@ -104,15 +104,18 @@ public class AdminCalendrierController {
     }
 
     /**
-     * Genere les jours feries officiels du Cameroun manquants pour une annee (sans toucher aux jours existants).
+     * Genere les jours feries officiels manquants pour une annee, selon le pays de l'entreprise (sans toucher aux
+     * jours existants). Pays sans calendrier connu : rien n'est genere (calendrierDisponible = false).
      * Exemple : POST /api/admin/jours-feries/generer?annee=2027
      */
     @PostMapping("/jours-feries/generer")
     public ResponseEntity<ApiResponse<GenerationJoursFeriesResponse>> genererJoursFeries(
             @AuthenticationPrincipal Jwt jwt, @RequestParam int annee) {
-        GenerationJoursFeriesResponse resultat = joursFeriesCamerounService.generer(id(jwt), annee);
-        return ResponseEntity.ok(ApiResponse.ok(resultat.crees().size() + " jour(s) férié(s) officiel(s) créé(s) pour "
-                + annee, resultat));
+        GenerationJoursFeriesResponse resultat = joursFeriesOfficielsService.generer(id(jwt), annee);
+        String message = resultat.calendrierDisponible()
+                ? resultat.crees().size() + " jour(s) férié(s) officiel(s) créé(s) pour " + annee
+                : GenerationJoursFeriesResponse.MESSAGE_CALENDRIER_INDISPONIBLE;
+        return ResponseEntity.ok(ApiResponse.ok(message, resultat));
     }
 
     @PutMapping("/jours-feries/{id}")

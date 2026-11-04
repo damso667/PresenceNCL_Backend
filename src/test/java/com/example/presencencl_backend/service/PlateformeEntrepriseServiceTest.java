@@ -58,7 +58,7 @@ class PlateformeEntrepriseServiceTest {
     private final UtilisateurRepository utilisateurRepository = mock(UtilisateurRepository.class);
     private final PointageRepository pointageRepository = mock(PointageRepository.class);
     private final HoraireJourRepository horaireJourRepository = mock(HoraireJourRepository.class);
-    private final JoursFeriesCamerounService joursFeries = mock(JoursFeriesCamerounService.class);
+    private final JoursFeriesOfficielsService joursFeries = mock(JoursFeriesOfficielsService.class);
     private final MotDePasseService motDePasseService = mock(MotDePasseService.class);
     private final AuditService auditService = mock(AuditService.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
@@ -105,10 +105,11 @@ class PlateformeEntrepriseServiceTest {
         verify(entrepriseRepository).saveAndFlush(creee.capture());
         assertThat(creee.getValue().getCode()).isEqualTo("DEMO1");
         assertThat(creee.getValue().getFuseauHoraire()).isEqualTo("Africa/Douala");
+        assertThat(creee.getValue().getPays()).isEqualTo("CM");
         assertThat(creee.getValue().getStatut()).isEqualTo(StatutEntreprise.ACTIVE);
 
         verify(horaireJourRepository, times(7)).save(any(HoraireJour.class));
-        verify(joursFeries, times(2)).generer(isNull(), anyInt());
+        verify(joursFeries, times(2)).generer(isNull(), anyInt(), eq("CM"));
         assertThat(contextesDEcriture).hasSize(9).containsOnly(NOUVELLE);
 
         ArgumentCaptor<Utilisateur> comptes = ArgumentCaptor.forClass(Utilisateur.class);
@@ -163,6 +164,25 @@ class PlateformeEntrepriseServiceTest {
         ArgumentCaptor<Entreprise> creee = ArgumentCaptor.forClass(Entreprise.class);
         verify(entrepriseRepository).saveAndFlush(creee.capture());
         assertThat(creee.getValue().getFuseauHoraire()).isEqualTo("Africa/Lagos");
+    }
+
+    @Test
+    void paysSaisiNormaliseEtTransmisALaGeneration() {
+        when(entrepriseRepository.findById(NOUVELLE)).thenAnswer(appel -> Optional.of(entreprise(StatutEntreprise.ACTIVE)));
+
+        service.creer(COMPTE, requete("demo1", "Africa/Dakar", " sn ", null));
+
+        ArgumentCaptor<Entreprise> creee = ArgumentCaptor.forClass(Entreprise.class);
+        verify(entrepriseRepository).saveAndFlush(creee.capture());
+        assertThat(creee.getValue().getPays()).isEqualTo("SN");
+        verify(joursFeries, times(2)).generer(isNull(), anyInt(), eq("SN"));
+    }
+
+    @Test
+    void paysInconnu400AvantToutAccesALaBase() {
+        verifierRefus(() -> service.creer(COMPTE, requete("demo1", null, "ZZ", null)), CodeErreur.PAYS_INVALIDE);
+        verifierRefus(() -> service.creer(COMPTE, requete("demo1", null, "CMR", null)), CodeErreur.PAYS_INVALIDE);
+        verifyNoInteractions(entrepriseRepository, horaireJourRepository, utilisateurRepository, joursFeries);
     }
 
     @Test
@@ -227,10 +247,15 @@ class PlateformeEntrepriseServiceTest {
                 .containsEntry(Role.BORNE, 1L);
         assertThat(vue.pointagesMois()).isEqualTo(40L);
         assertThat(vue.derniereActivite()).isNull();
+        assertThat(vue.pays()).as("pays absent en base : Cameroun par defaut").isEqualTo("CM");
     }
 
     private static CreationEntrepriseRequest requete(String code, String fuseau, String borneEmail) {
-        return new CreationEntrepriseRequest(code, "Démo 1", fuseau,
+        return requete(code, fuseau, null, borneEmail);
+    }
+
+    private static CreationEntrepriseRequest requete(String code, String fuseau, String pays, String borneEmail) {
+        return new CreationEntrepriseRequest(code, "Démo 1", fuseau, pays,
                 new CreationEntrepriseRequest.AdminInitial("Admin", "Démo", " Admin@Demo1.test "), borneEmail);
     }
 

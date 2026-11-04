@@ -40,6 +40,9 @@ import java.util.UUID;
 @NoArgsConstructor
 public class Entreprise {
 
+    /** Pays des entreprises enregistrees avant l'ajout de la colonne pays (valeur nulle en base). */
+    public static final String PAYS_PAR_DEFAUT = "CM";
+
     /** Genere par Hibernate, jamais modifiable par le code. */
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -57,6 +60,13 @@ public class Entreprise {
     /** Toutes les heures de pointage sont interpretees dans ce fuseau (Cameroun : Africa/Douala). */
     @Column(name = "fuseau_horaire", nullable = false, length = 50)
     private String fuseauHoraire;
+
+    /**
+     * Code pays ISO 3166-1 alpha-2 (ex : CM) : choisit le calendrier des jours feries officiels.
+     * Colonne nullable (lignes deja en base) : une valeur nulle se lit "CM", voir {@link #paysOuDefaut()}.
+     */
+    @Column(length = 2)
+    private String pays;
 
     /** Minutes apres l'heure de debut pendant lesquelles une arrivee reste "a l'heure". */
     @Column(name = "tolerance_retard_minutes", nullable = false)
@@ -76,4 +86,9 @@ public class Entreprise {
 
     @Version
     private Long version;
+
+    /** Pays de l'entreprise, Cameroun s'il n'est pas renseigne. */
+    public String paysOuDefaut() {
+        return pays == null || pays.isBlank() ? PAYS_PAR_DEFAUT : pays;
+    }
 }
