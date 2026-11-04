@@ -77,7 +77,9 @@ public class ParametresService {
         ParametresResponse.Aujourdhui aujourdhui = new ParametresResponse.Aujourdhui(
                 maintenant.toLocalDate(), maintenant.toLocalTime().withSecond(0).withNano(0), jour, horaireDuJour);
 
-        return new ParametresResponse(p.getNom(), p.getFuseauHoraire(), p.getToleranceRetardMinutes(),
+        String pays = p.paysOuDefaut();
+        return new ParametresResponse(p.getNom(), p.getFuseauHoraire(), pays,
+                JoursFeriesOfficielsService.calendrierDisponible(pays), p.getToleranceRetardMinutes(),
                 semaine, aujourdhui);
     }
 

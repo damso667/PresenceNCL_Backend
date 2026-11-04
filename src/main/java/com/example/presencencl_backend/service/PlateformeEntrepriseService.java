@@ -63,7 +63,7 @@ public class PlateformeEntrepriseService {
     private final UtilisateurRepository utilisateurRepository;
     private final PointageRepository pointageRepository;
     private final HoraireJourRepository horaireJourRepository;
-    private final JoursFeriesCamerounService joursFeriesCamerounService;
+    private final JoursFeriesOfficielsService joursFeriesOfficielsService;
     private final MotDePasseService motDePasseService;
     private final AuditService auditService;
     private final TransactionTemplate ecriture;
@@ -73,7 +73,7 @@ public class PlateformeEntrepriseService {
                                        UtilisateurRepository utilisateurRepository,
                                        PointageRepository pointageRepository,
                                        HoraireJourRepository horaireJourRepository,
-                                       JoursFeriesCamerounService joursFeriesCamerounService,
+                                       JoursFeriesOfficielsService joursFeriesOfficielsService,
                                        MotDePasseService motDePasseService,
                                        AuditService auditService,
                                        PlatformTransactionManager transactionManager) {
@@ -81,7 +81,7 @@ public class PlateformeEntrepriseService {
         this.utilisateurRepository = utilisateurRepository;
         this.pointageRepository = pointageRepository;
         this.horaireJourRepository = horaireJourRepository;
-        this.joursFeriesCamerounService = joursFeriesCamerounService;
+        this.joursFeriesOfficielsService = joursFeriesOfficielsService;
         this.motDePasseService = motDePasseService;
         this.auditService = auditService;
         this.ecriture = new TransactionTemplate(transactionManager);
@@ -111,6 +111,8 @@ public class PlateformeEntrepriseService {
     public EntrepriseCreeeResponse creer(UUID compteId, CreationEntrepriseRequest requete) {
         String code = requete.codeNormalise();
         ZoneId fuseau = fuseau(requete.fuseauHoraire());
+        String saisi = EntrepriseService.validerPays(requete.pays());
+        String pays = saisi == null ? Entreprise.PAYS_PAR_DEFAUT : saisi;
         String emailAdmin = normaliserEmail(requete.admin().email());
         String emailBorne = requete.borneEmail() == null || requete.borneEmail().isBlank()
                 ? EMAIL_BORNE_PAR_DEFAUT
@@ -120,18 +122,18 @@ public class PlateformeEntrepriseService {
                     "L'administrateur et la borne doivent avoir des emails différents");
         }
 
-        UUID entrepriseId = creerLigneEntreprise(code, requete.nom().trim(), fuseau);
+        UUID entrepriseId = creerLigneEntreprise(code, requete.nom().trim(), fuseau, pays);
         ComptesInitiaux comptes;
         try {
             comptes = ContexteEntreprise.executerPour(entrepriseId, () -> ecriture.execute(statut ->
-                    initialiser(fuseau, requete.admin(), emailAdmin, emailBorne)));
+                    initialiser(fuseau, pays, requete.admin(), emailAdmin, emailBorne)));
         } catch (RuntimeException e) {
             compenser(entrepriseId, e);
             throw e;
         }
 
         auditService.enregistrer(ActionAudit.ENTREPRISE_CREEE, compteId, entrepriseId,
-                "Entreprise " + code + " créée (fuseau " + fuseau.getId() + ")");
+                "Entreprise " + code + " créée (fuseau " + fuseau.getId() + ", pays " + pays + ")");
         log.info("Entreprise {} créée depuis la console plateforme", code);
         return new EntrepriseCreeeResponse(
                 detail(entrepriseId),
@@ -140,7 +142,7 @@ public class PlateformeEntrepriseService {
     }
 
     /** (a) Transaction courte : la ligne entreprise seule. Doublon de code : 409. */
-    private UUID creerLigneEntreprise(String code, String nom, ZoneId fuseau) {
+    private UUID creerLigneEntreprise(String code, String nom, ZoneId fuseau, String pays) {
         try {
             return ecriture.execute(statut -> {
                 if (entrepriseRepository.findByCode(code).isPresent()) {
@@ -150,6 +152,7 @@ public class PlateformeEntrepriseService {
                 entreprise.setCode(code);
                 entreprise.setNom(nom);
                 entreprise.setFuseauHoraire(fuseau.getId());
+                entreprise.setPays(pays);
                 entreprise.setToleranceRetardMinutes(0);
                 entreprise.setStatut(StatutEntreprise.ACTIVE);
                 return entrepriseRepository.saveAndFlush(entreprise).getId();
@@ -161,14 +164,15 @@ public class PlateformeEntrepriseService {
     }
 
     /** (b) Execute dans le contexte de la nouvelle entreprise : toutes les lignes recoivent son entreprise_id. */
-    private ComptesInitiaux initialiser(ZoneId fuseau, CreationEntrepriseRequest.AdminInitial adminDemande,
+    private ComptesInitiaux initialiser(ZoneId fuseau, String pays, CreationEntrepriseRequest.AdminInitial adminDemande,
                                         String emailAdmin, String emailBorne) {
         for (JourSemaine jour : JourSemaine.values()) {
             horaireJourRepository.save(InitialisationParametres.horaireParDefaut(jour));
         }
+        // pays sans calendrier officiel connu : aucun jour genere, l'admin les saisira
         int anneeCourante = LocalDate.now(fuseau).getYear();
-        joursFeriesCamerounService.generer(null, anneeCourante);
-        joursFeriesCamerounService.generer(null, anneeCourante + 1);
+        joursFeriesOfficielsService.generer(null, anneeCourante, pays);
+        joursFeriesOfficielsService.generer(null, anneeCourante + 1, pays);
 
         String motDePasseAdmin = motDePasseService.genererTemporaire();
         Utilisateur admin = new Utilisateur();
@@ -290,7 +294,7 @@ public class PlateformeEntrepriseService {
         }));
         Objects.requireNonNull(compteurs);
         return new EntreprisePlateformeResponse(entreprise.getId(), entreprise.getCode(), entreprise.getNom(),
-                entreprise.getFuseauHoraire(), entreprise.getStatut(), entreprise.getCreeLe(),
+                entreprise.getFuseauHoraire(), entreprise.paysOuDefaut(), entreprise.getStatut(), entreprise.getCreeLe(),
                 compteurs.utilisateursActifs(), compteurs.derniereActivite(), compteurs.pointagesMois());
     }
 
@@ -306,7 +310,8 @@ public class PlateformeEntrepriseService {
         }
     }
 
-    static ZoneId fuseauEnregistre(String fuseau) {
+    /** Fuseau enregistre en base, ou Africa/Douala s'il est absent ou devenu inconnu (jamais d'exception). */
+    public static ZoneId fuseauEnregistre(String fuseau) {
         try {
             return ZoneId.of(fuseau);
         } catch (DateTimeException | NullPointerException e) {

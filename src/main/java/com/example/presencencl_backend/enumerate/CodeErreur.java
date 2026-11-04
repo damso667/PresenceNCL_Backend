@@ -94,7 +94,8 @@ public enum CodeErreur {
     // --- Console du proprietaire de la plateforme
     ENTREPRISE_INTROUVABLE(HttpStatus.NOT_FOUND, "Entreprise introuvable"),
     CODE_ENTREPRISE_DEJA_UTILISE(HttpStatus.CONFLICT, "Ce code entreprise est déjà utilisé"),
-    FUSEAU_HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Fuseau horaire inconnu (pour le Cameroun : Africa/Douala)");
+    FUSEAU_HORAIRE_INVALIDE(HttpStatus.BAD_REQUEST, "Fuseau horaire inconnu (format IANA, ex : Africa/Douala)"),
+    PAYS_INVALIDE(HttpStatus.BAD_REQUEST, "Code pays invalide : utilisez le code ISO à 2 lettres majuscules (ex : CM)");
 
     private final HttpStatus statut;
     private final String messageParDefaut;

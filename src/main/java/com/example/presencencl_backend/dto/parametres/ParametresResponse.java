@@ -10,11 +10,15 @@ import java.util.List;
 /**
  * Parametres de l'entreprise et horaires de la semaine.
  *
- * @param aujourdhui date et heure actuelles dans le fuseau de l'entreprise, avec l'horaire du jour
+ * @param pays                         code pays ISO alpha-2 de l'entreprise (CM si non renseigne)
+ * @param calendrierOfficielDisponible vrai si les jours feries officiels du pays peuvent etre generes
+ * @param aujourdhui                   date et heure actuelles dans le fuseau de l'entreprise, avec l'horaire du jour
  */
 public record ParametresResponse(
         String nomEntreprise,
         String fuseauHoraire,
+        String pays,
+        boolean calendrierOfficielDisponible,
         int toleranceRetardMinutes,
         List<HoraireJourResponse> semaine,
         Aujourdhui aujourdhui

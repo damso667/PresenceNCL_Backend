@@ -16,6 +16,7 @@ import java.util.Locale;
  *                      enregistre en majuscules
  * @param nom           nom affiche
  * @param fuseauHoraire fuseau IANA (defaut Africa/Douala)
+ * @param pays          code pays ISO 3166-1 alpha-2 (defaut CM) : choisit le calendrier des jours feries officiels
  * @param admin         premier administrateur de l'entreprise (mot de passe temporaire genere)
  * @param borneEmail    email du compte borne (defaut borne@presencencl.local)
  */
@@ -32,6 +33,9 @@ public record CreationEntrepriseRequest(
 
         @Size(max = 50, message = "Fuseau horaire trop long")
         String fuseauHoraire,
+
+        @Size(max = 10, message = "Code pays trop long")
+        String pays,
 
         @NotNull(message = "L'administrateur est obligatoire")
         @Valid

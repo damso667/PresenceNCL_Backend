@@ -30,7 +30,7 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE + 10) // apres InitialisationEntreprise, avant InitialisationJoursFeries
+@Order(Ordered.HIGHEST_PRECEDENCE + 10) // apres InitialisationEntreprise, avant GenerationJoursFeriesOfficiels
 @RequiredArgsConstructor
 public class InitialisationParametres implements ApplicationRunner {
 
