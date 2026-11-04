@@ -478,6 +478,39 @@ class IsolationEntreprisesTests {
         assertThat(details).contains(ligneA).doesNotContain(ligneB);
     }
 
+    // ------------------------------------------------------------------ module 6 : journal de l'entreprise (admin)
+
+    @Test
+    void leJournalDeLAdminDeANeMontreNiLesLignesDeBNiLesLignesSansEntreprise() throws Exception {
+        String ligneA = "journal-A-" + suffixe;
+        String ligneB = "journal-B-" + suffixe;
+        String ligneSansEntreprise = "journal-sans-entreprise-" + suffixe;
+        pour(entrepriseA, () -> {
+            auditService.enregistrer(ActionAudit.PROFIL_MODIFIE, adminA.getId(), employeA, ligneA);
+            return null;
+        });
+        pour(entrepriseB, () -> {
+            auditService.enregistrer(ActionAudit.PROFIL_MODIFIE, adminA.getId(), employeA, ligneB);
+            return null;
+        });
+        auditService.enregistrer(ActionAudit.CONNEXION_ECHOUEE, null, null, ligneSansEntreprise); // contexte ferme
+        try {
+            assertThat(jdbcTemplate.queryForObject("select count(*) from journal_audit where details = ? "
+                    + "and entreprise_id is null", Long.class, ligneSansEntreprise)).isEqualTo(1L);
+
+            MvcResult resultat = mockMvc.perform(get("/api/admin/journal")
+                    .header("Authorization", "Bearer " + jwtService.generer(adminA, null))
+                    .param("taille", "100")).andReturn();
+
+            assertThat(resultat.getResponse().getStatus()).isEqualTo(200);
+            String corps = resultat.getResponse().getContentAsString();
+            assertThat(corps).contains(ligneA, "\"categorie\":\"COMPTES\"")
+                    .doesNotContain(ligneB, ligneSansEntreprise);
+        } finally {
+            jdbcTemplate.update("delete from journal_audit where details = ?", ligneSansEntreprise);
+        }
+    }
+
     private MvcResult pointer(String jeton, String qr) throws Exception {
         return mockMvc.perform(post("/api/pointages").header("Authorization", jeton)
                 .contentType(MediaType.APPLICATION_JSON)

@@ -66,7 +66,8 @@ class BorneServiceTest {
         assertThat(verifie.entrepriseId()).isEqualTo(ENTREPRISE);
         assertThat(verifie.borneId()).isEqualTo(BORNE);
         assertThat(verifie.jti()).isNotBlank();
-        verify(audit).enregistrer(eq(ActionAudit.QR_BORNE_EMIS), eq(BORNE), isNull(), anyString());
+        // l'emission d'un QR n'est plus journalisee (environ 2 000 lignes par jour et par borne)
+        verify(audit, never()).enregistrer(any(), any(), any(), any());
     }
 
     @Test
